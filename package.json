@@ -1,16 +1,23 @@
 {
   "name": "nogoon-baritsaa",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Ногоон барьцаа: уурхайн нөхөн сэргээлтийн барьцааг блокчэйн дээр түгжиж, нотолгоогоор суллах систем",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "hardhat test",
+    "compile": "hardhat compile",
+    "demo": "hardhat run scripts/demo-scenario.js",
+    "deploy": "hardhat run scripts/deploy.js --network sepolia"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "devDependencies": {
-    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
-    "hardhat": "^2.22.17"
+    "@nomicfoundation/hardhat-chai-matchers": "^2.1.2",
+    "@nomicfoundation/hardhat-ethers": "^3.1.4",
+    "@nomicfoundation/hardhat-network-helpers": "^1.1.2",
+    "chai": "^4.5.0",
+    "ethers": "^6.17.0",
+    "hardhat": "^2.22.17",
+    "solc": "^0.8.24"
   }
 }
