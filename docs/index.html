@@ -3,15 +3,13 @@
 <title>Ногоон барьцаа</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Уурхайн нөхөн сэргээлтийн барьцааг блокчэйн дээр түгжиж, нотолгоогоор суллах систем — демо">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 /* Layout: гарчиг + алхамын самбар дээр; доор нь дүрийн таб (зүүн) ба гинж/хэмжүүр (баруун) хоёр багана */
 :root{
   --bg:#f4f2ec; --panel:#fffdf8; --ink:#1f2a24; --muted:#66706a; --line:#ddd8cb;
   --steppe:#2f7d4f; --steppe-soft:#e2f0e6; --ochre:#b8742a; --ochre-soft:#f6e8d6;
   --red:#b3361f; --red-soft:#f8e1dc; --blue:#2f5f8a; --blue-soft:#e1ebf4;
-  --f-display:"Unbounded",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+  --f-display:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; --f-body:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; --f-mono:Consolas,"Courier New",monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#141a17; --panel:#1c2420; --ink:#e8eee9; --muted:#9aa69f; --line:#2f3a34;
@@ -25,7 +23,7 @@
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
 .wrap{max-width:1240px;margin:0 auto;display:grid;gap:16px}
-h1,h2,h3{font-family:var(--f-display);font-weight:700;text-wrap:balance;margin:0}
+h1,h2,h3{font-family:var(--f-display);font-weight:700;letter-spacing:0;text-wrap:balance;margin:0}
 h1{font-size:clamp(1.4rem,3vw,2rem);letter-spacing:-.01em}
 h2{font-size:1rem}
 h3{font-size:.85rem;font-weight:500}
