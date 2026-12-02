@@ -1,0 +1,490 @@
+<title>Ногоон барьцаа</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Уурхайн нөхөн сэргээлтийн барьцааг блокчэйн дээр түгжиж, нотолгоогоор суллах систем — демо">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: гарчиг + алхамын самбар дээр; доор нь дүрийн таб (зүүн) ба гинж/хэмжүүр (баруун) хоёр багана */
+:root{
+  --bg:#f4f2ec; --panel:#fffdf8; --ink:#1f2a24; --muted:#66706a; --line:#ddd8cb;
+  --steppe:#2f7d4f; --steppe-soft:#e2f0e6; --ochre:#b8742a; --ochre-soft:#f6e8d6;
+  --red:#b3361f; --red-soft:#f8e1dc; --blue:#2f5f8a; --blue-soft:#e1ebf4;
+  --f-display:"Unbounded",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141a17; --panel:#1c2420; --ink:#e8eee9; --muted:#9aa69f; --line:#2f3a34;
+  --steppe:#5cbf84; --steppe-soft:#1f3a2a; --ochre:#e0a058; --ochre-soft:#3a2c1b;
+  --red:#ef7a62; --red-soft:#3d211c; --blue:#7fb1de; --blue-soft:#1d2d3c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141a17; --panel:#1c2420; --ink:#e8eee9; --muted:#9aa69f; --line:#2f3a34;
+  --steppe:#5cbf84; --steppe-soft:#1f3a2a; --ochre:#e0a058; --ochre-soft:#3a2c1b;
+  --red:#ef7a62; --red-soft:#3d211c; --blue:#7fb1de; --blue-soft:#1d2d3c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+.wrap{max-width:1240px;margin:0 auto;display:grid;gap:16px}
+h1,h2,h3{font-family:var(--f-display);font-weight:700;text-wrap:balance;margin:0}
+h1{font-size:clamp(1.4rem,3vw,2rem);letter-spacing:-.01em}
+h2{font-size:1rem}
+h3{font-size:.85rem;font-weight:500}
+.mono{font-family:var(--f-mono);font-size:.78rem}
+.muted{color:var(--muted)}
+.label{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header p{margin:4px 0 0;max-width:62ch;color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+button{font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--steppe)}
+button:focus-visible,.tab:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--steppe);border-color:var(--steppe);color:var(--panel)}
+button.warn{background:var(--red-soft);border-color:var(--red);color:var(--red)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* алхамын самбар */
+.guide{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:var(--steppe-soft);border-color:var(--steppe)}
+.guide .stepno{font-family:var(--f-display);color:var(--steppe);font-size:.8rem}
+.guide .steptext{font-weight:600;font-size:1.02rem}
+.guide .stepsub{color:var(--muted);font-size:.88rem}
+.dots{display:flex;gap:4px;margin-top:8px}.dots i{width:22px;height:5px;border-radius:3px;background:var(--line)}.dots i.on{background:var(--steppe)}
+
+.main{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.main{grid-template-columns:1fr}.guide{grid-template-columns:1fr}}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:-4px -4px 14px;padding:0 4px}
+.tab{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 10px;color:var(--muted)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--steppe)}
+.view{display:grid;gap:14px}
+
+/* талбай ба барьцаа */
+.site{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:560px){.site{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:.88rem}.kv dt{color:var(--muted)}.kv dd{margin:0;font-variant-numeric:tabular-nums}
+.escrow{height:14px;border-radius:7px;background:var(--ochre-soft);overflow:hidden;display:flex}
+.escrow b{display:block;height:100%;transition:width .6s}
+.escrow .rel{background:var(--steppe)}.escrow .forf{background:var(--blue)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;margin-top:6px;font-variant-numeric:tabular-nums}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
+
+/* үе шат */
+.ms{display:grid;gap:8px}
+.m{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.m .n{font-family:var(--f-display);font-size:.8rem;color:var(--muted)}
+.m .t{font-weight:600}
+.m .sub{grid-column:2/4;font-size:.8rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px}
+.chip{font-size:.72rem;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap;background:var(--line);color:var(--muted)}
+.chip.sub{background:var(--ochre-soft);color:var(--ochre)}.chip.rel{background:var(--steppe-soft);color:var(--steppe)}
+.chip.rej{background:var(--red-soft);color:var(--red)}.chip.forf{background:var(--blue-soft);color:var(--blue)}
+.sig.ok{color:var(--steppe);font-weight:600}
+
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.file{border:1px dashed var(--line);border-radius:8px;padding:10px;text-align:left;font-weight:500;background:none}
+.file small{display:block;color:var(--muted);font-size:.72rem;font-weight:400}
+.toast{padding:10px 12px;border-radius:8px;font-size:.9rem;border:1px solid}
+.toast.ok{background:var(--steppe-soft);border-color:var(--steppe)}
+.toast.bad{background:var(--red-soft);border-color:var(--red);color:var(--ink)}
+.toast.info{background:var(--blue-soft);border-color:var(--blue)}
+
+/* хиймэл дагуул */
+.sat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sat figure{margin:0}.sat canvas{width:100%;aspect-ratio:1;border-radius:6px;display:block;max-width:100%}
+.sat figcaption{font-size:.78rem;color:var(--muted);margin-top:4px}
+.ndvi{font-family:var(--f-display);font-size:1.3rem}
+.qrbox{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#qr{background:#fff;padding:8px;border-radius:6px;width:132px;height:132px}
+#qr img,#qr canvas{width:116px!important;height:116px!important}
+
+/* хэмжүүр ба гинж */
+.side{display:grid;gap:16px}
+.metrics{display:grid;grid-template-columns:1fr;gap:10px}
+.metric{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.metric:last-child{border-bottom:0;padding-bottom:0}
+.metric .v{font-family:var(--f-display);font-size:1.25rem;font-variant-numeric:tabular-nums}
+.metric .b{grid-column:1/3;font-size:.78rem;color:var(--muted)}
+.chain{display:grid;gap:6px;max-height:520px;overflow:auto}
+.blk{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:.82rem}
+.blk.ok{border-color:var(--steppe)}.blk.bad,.blk.risk{border-color:var(--red)}.blk.risk b{color:var(--red)}.blk.money{border-color:var(--ochre)}
+.blk .h{color:var(--muted);word-break:break-all}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+.tw{overflow-x:auto}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.mock{font-size:.72rem;font-weight:700;color:var(--blue);background:var(--blue-soft);padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:middle}
+footer{font-size:.8rem;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.escrow b{transition:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="label">Уул уурхайн нөхөн сэргээлт · барьцааны хяналт</div>
+      <h1>Ногоон барьцаа</h1>
+      <p>Компани нөхөн сэргээлтийн барьцаагаа ухаалаг гэрээнд түгжинэ. Үе шат бүрийн нотолгоог байцаагч, иргэд хоёулаа баталсан үед л мөнгө буцна. Хийгээгүй бол орон нутгийн санд очно.</p>
+    </div>
+    <div class="row"><button id="reset">Эхнээс нь</button></div>
+  </header>
+
+  <section class="panel guide" aria-live="polite">
+    <div>
+      <div class="stepno" id="stepno">Алхам 1 / 9</div>
+      <div class="steptext" id="steptext"></div>
+      <div class="stepsub" id="stepsub"></div>
+      <div class="dots" id="dots"></div>
+    </div>
+    <button class="primary" id="next">Дараагийн алхам →</button>
+  </section>
+
+  <div class="main">
+    <section class="panel">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-role="company">Компани</button>
+        <button class="tab" role="tab" data-role="inspector">Байцаагч</button>
+        <button class="tab" role="tab" data-role="community">Иргэд · QR</button>
+        <button class="tab" role="tab" data-role="decider">Шийдвэр гаргагч</button>
+      </div>
+      <div id="view" class="view"></div>
+    </section>
+
+    <aside class="side">
+      <section class="panel">
+        <h2>Хэмжүүр</h2>
+        <p class="muted" style="margin:4px 0 12px;font-size:.82rem">Энэ демо дээр бодитоор хэмжигдэж байна.</p>
+        <div class="metrics" id="metrics"></div>
+      </section>
+      <section class="panel">
+        <div class="row" style="justify-content:space-between"><h2>Гинжин бүртгэл</h2><span class="mono muted" id="chainlen"></span></div>
+        <p class="muted" style="margin:4px 0 10px;font-size:.82rem">Блок бүр өмнөхийнхөө SHA-256 hash-ийг агуулна. Нэгийг засвал дараагийнх нь бүгд эвдэрнэ.</p>
+        <div class="chain" id="chain"></div>
+      </section>
+    </aside>
+  </div>
+  <footer>Демо: гэрээний логик (repo дахь <span class="mono">GreenCollateral.sol</span>-тэй ижил дүрэм) хөтөч дотор ажиллана. Файлын hash бодит SHA-256. Хиймэл дагуулын зураг, NDVI утга, мөнгөн дүн <b>симуляц</b>.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s);
+const fmt = (n) => n.toLocaleString("mn-MN").replace(/,/g, " ");
+const tug = (n) => fmt(Math.round(n)) + " ₮";
+const enc = new TextEncoder();
+async function sha256(data) {
+  const buf = typeof data === "string" ? enc.encode(data) : data;
+  const h = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const short = (h) => h ? h.slice(0, 10) + "…" + h.slice(-6) : "—";
+
+/* ---------- Гэрээний логик (GreenCollateral.sol-ийн JS толь) ---------- */
+const STATUS = { none: "Илгээгээгүй", sub: "Хүлээгдэж буй", rel: "Суллагдсан", rej: "Буцаагдсан", forf: "Санд шилжсэн" };
+let S;
+function fresh() {
+  return {
+    role: "company", step: 0, sites: [], evidenceOwner: {}, areas: {}, chain: [], toast: null,
+    metrics: { evidenceMs: [], dupAttempts: 0, dupCaught: 0, catchMs: [], lowNdvi: 0 },
+    clock: Date.parse("2026-06-01T09:00:00+08:00"),
+  };
+}
+async function record(actor, action, data, kind = "ok") {
+  const prev = S.chain.length ? S.chain[S.chain.length - 1].hash : "0".repeat(64);
+  const b = { n: S.chain.length + 1, t: S.clock, actor, action, data, kind, prev };
+  b.hash = await sha256(prev + JSON.stringify({ actor, action, data, t: b.t }));
+  S.chain.push(b);
+}
+const MS = [
+  { name: "Техникийн нөхөн сэргээлт", desc: "Газар тэгшилсэн, хөрс тавьсан", share: 3000, minNdvi: 0 },
+  { name: "Биологийн нөхөн сэргээлт", desc: "Ургамал ургасан, NDVI ≥ 0.20", share: 3000, minNdvi: 0.2 },
+  { name: "Хүлээн авах комисс", desc: "Орон нутгийн комиссын акт", share: 4000, minNdvi: 0 },
+];
+async function createSite(o) {
+  const areaHash = await sha256(JSON.stringify(o.polygon));
+  if (S.areas[areaHash]) { S.toast = ["bad", `Энэ талбай ${S.areas[areaHash]} лицензэд аль хэдийн бүртгэлтэй.`]; return null; }
+  const site = { id: S.sites.length + 1, ...o, areaHash, released: 0, forfeited: 0, closed: false,
+    ms: MS.map((m) => ({ ...m, status: "none", hash: null, file: null, ndvi: null, insp: false, comm: false, subAt: null, decAt: null, note: "" })) };
+  S.areas[areaHash] = o.license;
+  S.sites.push(site);
+  await record("Компани", "Талбай бүртгэж барьцаа түгжив", { лиценз: o.license, талбай: o.area, барьцаа: tug(o.deposit), координатын_hash: short(areaHash) }, "money");
+  return site;
+}
+async function submit(site, i, file) {
+  const m = site.ms[i];
+  if (m.status === "sub" || m.status === "rel") return;
+  const t = performance.now();
+  const h = await sha256(file.bytes);
+  const owner = S.evidenceOwner[h];
+  if (owner) {
+    S.metrics.dupAttempts++; S.metrics.dupCaught++;
+    const ms = performance.now() - t; S.metrics.catchMs.push(ms);
+    m.status = "rej"; m.note = `Давхар нотолгоо: ${owner.license} · ${owner.msName}-д ашиглагдсан`;
+    await record("Гэрээ", "ДАВХАР НОТОЛГОО — татгалзав", { лиценз: site.license, файл: file.name, hash: short(h), анх_ашигласан: owner.license, илрүүлсэн: ms.toFixed(2) + " мс" }, "risk");
+    S.toast = ["bad", `Татгалзав: «${file.name}» файл ${owner.license} лицензийн «${owner.msName}» үе шатанд аль хэдийн нотолгоо болсон. ${ms.toFixed(2)} мс-д илрүүлэв.`];
+    return false;
+  }
+  S.evidenceOwner[h] = { site: site.id, ms: i, license: site.license, msName: m.name };
+  Object.assign(m, { status: "sub", hash: h, file: file.name, insp: false, comm: false, subAt: S.clock, note: "", ndvi: file.ndvi ?? null });
+  await record("Компани", `${i + 1}-р үе шатны нотолгоо илгээв`, { лиценз: site.license, файл: file.name, hash: short(h) });
+  S.toast = ["ok", `Нотолгоо бүртгэгдлээ. Гинжинд зөвхөн hash (${short(h)}) хадгалагдсан, файл өөрөө компанийн серверт үлдэнэ.`];
+  return true;
+}
+async function inspectorApprove(site, i) {
+  const m = site.ms[i];
+  if (m.status !== "sub") return;
+  if (m.minNdvi && (m.ndvi ?? 0) < m.minNdvi) {
+    S.metrics.lowNdvi++;
+    await record("Гэрээ", "NDVI босгоос доош — батлахыг хориглов", { лиценз: site.license, NDVI: m.ndvi.toFixed(2), босго: m.minNdvi.toFixed(2) }, "risk");
+    S.toast = ["bad", `Гэрээ татгалзав: NDVI ${m.ndvi.toFixed(2)} < босго ${m.minNdvi.toFixed(2)}. Ургамал хангалттай ургаагүй байна.`];
+    return;
+  }
+  m.insp = true;
+  await record("Байцаагч", `${i + 1}-р үе шатыг батлав`, { лиценз: site.license, ...(m.ndvi ? { NDVI: m.ndvi.toFixed(2) } : {}) });
+  await tryRelease(site, i);
+}
+async function communityApprove(site, i) {
+  const m = site.ms[i];
+  if (m.status !== "sub") return;
+  m.comm = true;
+  await record("Иргэд", `${i + 1}-р үе шатыг газар дээр нь шалгаж батлав`, { лиценз: site.license, хэн: "Ханбогд сумын иргэдийн төлөөлөл" });
+  await tryRelease(site, i);
+}
+async function reject(site, i, who, reason) {
+  const m = site.ms[i];
+  if (m.status !== "sub") return;
+  m.status = "rej"; m.note = reason; m.decAt = S.clock;
+  await record(who, `${i + 1}-р үе шатыг буцаав`, { лиценз: site.license, шалтгаан: reason }, "bad");
+  S.toast = ["info", `Буцаагдлаа: ${reason}. Компани шинэ нотолгоогоор дахин илгээж болно.`];
+}
+async function tryRelease(site, i) {
+  const m = site.ms[i];
+  if (!(m.insp && m.comm)) { S.toast = ["info", `Нэг тал баталлаа. ${m.insp ? "Иргэдийн" : "Байцаагчийн"} батламж хүлээгдэж байна.`]; return; }
+  m.status = "rel"; m.decAt = S.clock;
+  const amt = site.deposit * m.share / 10000;
+  site.released += amt;
+  S.metrics.evidenceMs.push(m.decAt - m.subAt);
+  await record("Гэрээ", `${m.share / 100}% суллагдав → компанид`, { лиценз: site.license, дүн: tug(amt) }, "money");
+  S.toast = ["ok", `Хоёр тал баталсан тул гэрээ ${tug(amt)}-г компанид автоматаар шилжүүлэв.`];
+  if (site.released >= site.deposit) site.closed = true;
+}
+async function forfeit(site) {
+  if (site.closed) return;
+  const rest = site.deposit - site.released - site.forfeited;
+  site.forfeited += rest; site.closed = true;
+  site.ms.forEach((m) => { if (m.status !== "rel") m.status = "forf"; });
+  await record("Гэрээ", "Хугацаа дууссан — үлдэгдэл орон нутгийн санд", { лиценз: site.license, дүн: tug(rest), хүлээн_авагч: "Ханбогд сумын хөгжлийн сан" }, "money");
+  S.toast = ["info", `Хугацаандаа дуусгаагүй тул ${tug(rest)} Ханбогд сумын хөгжлийн санд шилжлээ.`];
+}
+
+/* ---------- Жишээ файлууд (бодит агуулгатай, hash нь бодитоор бодогдоно) ---------- */
+const FILES = {
+  akt: { name: "akt_tech_2026-06.pdf", label: "Техникийн акт", bytes: enc.encode("АКТ №14/2026. Говь Майнинг ХХК, MV-017342. 12 га талбайг тэгшилж, 30 см өнгөн хөрс тавьсан. 2026-06-12") },
+  gps: { name: "gps_photo_43.575N_105.915E.jpg", label: "GPS-тэй зураг", bytes: enc.encode("JPEG|GPS 43.5751N 105.9152E|2026-06-12 14:22|IMG_0412") },
+  ndviEarly: { name: "sentinel2_2026-07-01_ndvi.tif", label: "Sentinel-2, 7-р сар", ndvi: 0.15, bytes: enc.encode("S2B_MSIL2A_20260701 NDVI mean=0.15 AOI=MV-017342") },
+  ndviLate: { name: "sentinel2_2026-09-01_ndvi.tif", label: "Sentinel-2, 9-р сар", ndvi: 0.27, bytes: enc.encode("S2A_MSIL2A_20260901 NDVI mean=0.27 AOI=MV-017342") },
+  komiss: { name: "komiss_akt_2027-05.pdf", label: "Комиссын акт", bytes: enc.encode("Хүлээн авах комиссын акт. MV-017342. 2027-05-20. Шийдвэр: хүлээн авсан") },
+};
+const SITE_A = { license: "MV-017342", company: "Говь Майнинг ХХК", area: "12 га · Өмнөговь, Ханбогд", deposit: 1_200_000_000, deadline: "2027-06-30",
+  polygon: [[105.910, 43.570], [105.921, 43.570], [105.921, 43.580], [105.910, 43.580]] };
+const SITE_B = { license: "MV-020011", company: "Говь Майнинг ХХК", area: "8 га · Өмнөговь, Манлай", deposit: 800_000_000, deadline: "2027-06-30",
+  polygon: [[106.40, 44.07], [106.41, 44.07], [106.41, 44.08], [106.40, 44.08]] };
+
+async function bundle(a, b) { // акт + зураг нэг нотолгоо болж hash-лагдана
+  const bytes = new Uint8Array([...a.bytes, ...b.bytes]);
+  return { name: `${a.name} + ${b.name}`, bytes };
+}
+
+/* ---------- Алхамын сценари ---------- */
+const DAY = 86400000;
+const STEPS = [
+  { role: "company", text: "Компани талбайгаа бүртгэж, барьцаагаа түгжинэ", sub: "Говь Майнинг ХХК, лиценз MV-017342, 12 га. 1.2 тэрбум ₮ барьцааг 30 / 30 / 40% гэж гурван үе шатад хуваана.",
+    run: async () => { await createSite(SITE_A); S.toast = ["ok", "Барьцаа ухаалаг гэрээнд түгжигдлээ. Компани одоо үүнийг өөрөө гаргаж чадахгүй."]; } },
+  { role: "company", text: "Техникийн нөхөн сэргээлтийн нотолгоо илгээнэ", sub: "Акт болон GPS-тэй зургийг оруулна. Файл гинжинд очихгүй, зөвхөн SHA-256 hash нь очно.",
+    run: async () => { S.clock += 11 * DAY; await submit(S.sites[0], 0, await bundle(FILES.akt, FILES.gps)); } },
+  { role: "inspector", text: "Байцаагч нотолгоог шалгаж батална", sub: "Байгаль орчны хяналтын байцаагч hash таарч байгаа, координат лицензийн талбайд багтаж байгааг харна.",
+    run: async () => { S.clock += 1 * DAY; await inspectorApprove(S.sites[0], 0); } },
+  { role: "community", text: "Иргэд QR уншуулж, газар дээр нь шалгаад батална", sub: "Хоёр дахь гарын үсэг ирмэгц гэрээ 30%-ийг компанид автоматаар шилжүүлнэ.",
+    run: async () => { S.clock += 2 * DAY; await communityApprove(S.sites[0], 0); } },
+  { role: "company", text: "Компани ургамал ургаагүй байхад 2-р үе шатыг дууссан гэж мэдүүлнэ", sub: "7-р сарын хиймэл дагуулын NDVI 0.15. Босго 0.20.",
+    run: async () => { S.clock += 18 * DAY; await submit(S.sites[0], 1, FILES.ndviEarly); S.role = "inspector"; await inspectorApprove(S.sites[0], 1); } },
+  { role: "inspector", text: "Байцаагч буцааж, 9-р сарын шинэ зургаар дахин шалгана", sub: "NDVI 0.08 → 0.27 болж өссөн. Босгыг давсан тул батлах боломжтой.",
+    run: async () => { await reject(S.sites[0], 1, "Байцаагч", "NDVI 0.15, ургамал хангалтгүй"); S.clock += 62 * DAY; await submit(S.sites[0], 1, FILES.ndviLate); await inspectorApprove(S.sites[0], 1); } },
+  { role: "community", text: "Иргэд ногоорсон бэлчээрийг баталгаажуулна", sub: "Дахин 30% суллагдана. Нийт 60% компанид буцсан.",
+    run: async () => { S.clock += 3 * DAY; await communityApprove(S.sites[0], 1); } },
+  { role: "company", text: "Луйврын оролдлого: нэг зургийг өөр лицензэд дахин ашиглана", sub: "Компани Манлай дахь MV-020011 талбайдаа Ханбогдын акт, зургийг тэр чигээр нь илгээнэ.",
+    run: async () => { S.clock += 1 * DAY; if (!S.sites[1]) await createSite(SITE_B); await submit(S.sites[1], 0, await bundle(FILES.akt, FILES.gps)); } },
+  { role: "decider", text: "Дараагийн оролцогч: Байгаль орчны газар эсвэл банк шийдвэр гаргана", sub: "Бүх гарын үсэг, нотолгоо, NDVI, луйврын оролдлогыг нэг дэлгэцээс хараад үлдсэн 40%-ийг суллах эсвэл санд шилжүүлэхийг шийднэ.",
+    run: async () => {} },
+];
+
+/* ---------- Зураг: хиймэл дагуулын симуляц ---------- */
+function drawSat(canvas, ndvi, seed) {
+  const ctx = canvas.getContext("2d"); const W = canvas.width = 220, H = canvas.height = 220;
+  let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const img = ctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const inside = x > 40 && x < 180 && y > 40 && y < 180;
+    const n = (Math.sin(x / 9 + seed) + Math.cos(y / 11 - seed) + rnd() * 1.4) / 3.4 + .5;
+    let v = inside ? ndvi + (n - .5) * .12 : .2 + (n - .5) * .1;
+    v = Math.max(0, Math.min(.6, v));
+    const g = Math.max(0, Math.min(1, (v - .03) / .3)); // 0 элсэн шар → 1 ногоон
+    const i = (y * W + x) * 4;
+    img.data[i] = 205 - g * 140 + n * 8; img.data[i + 1] = 165 - g * 15 + n * 8; img.data[i + 2] = 115 - g * 60; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  ctx.strokeStyle = "#ffffff"; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeRect(40, 40, 140, 140);
+}
+
+/* ---------- Харагдац ---------- */
+function chip(st) { return `<span class="chip ${st}">${STATUS[st]}</span>`; }
+function siteCard(site) {
+  const relP = site.released / site.deposit * 100, forP = site.forfeited / site.deposit * 100, locked = site.deposit - site.released - site.forfeited;
+  return `<div class="site">
+    <div><div class="label">Талбай #${site.id}</div><h2 style="margin:2px 0 8px">${site.company}</h2>
+      <dl class="kv"><dt>Лиценз</dt><dd class="mono">${site.license}</dd><dt>Талбай</dt><dd>${site.area}</dd><dt>Эцсийн хугацаа</dt><dd>${site.deadline}</dd><dt>Координат hash</dt><dd class="mono">${short(site.areaHash)}</dd></dl></div>
+    <div><div class="label">Барьцаа · ${tug(site.deposit)}</div>
+      <div class="escrow" style="margin-top:10px"><b class="rel" style="width:${relP}%"></b><b class="forf" style="width:${forP}%"></b></div>
+      <div class="legend"><span style="--c:var(--steppe)">Компанид буцсан ${tug(site.released)}</span><span style="--c:var(--ochre-soft)">Түгжээтэй ${tug(locked)}</span>${site.forfeited ? `<span style="--c:var(--blue)">Орон нутгийн санд ${tug(site.forfeited)}</span>` : ""}</div></div>
+  </div>`;
+}
+function msList(site, actions) {
+  return `<div class="ms">${site.ms.map((m, i) => `<div class="m">
+      <span class="n">${i + 1}</span><span><span class="t">${m.name}</span> <span class="muted" style="font-size:.82rem">· ${m.share / 100}%</span></span>${chip(m.status)}
+      <div class="sub"><span>${m.desc}</span>
+        ${m.hash ? `<span class="mono">hash ${short(m.hash)}</span>` : ""}
+        ${m.ndvi != null ? `<span>NDVI <b>${m.ndvi.toFixed(2)}</b></span>` : ""}
+        ${m.status === "sub" || m.status === "rel" ? `<span class="sig ${m.insp ? "ok" : ""}">${m.insp ? "✓" : "○"} Байцаагч</span><span class="sig ${m.comm ? "ok" : ""}">${m.comm ? "✓" : "○"} Иргэд</span>` : ""}
+        ${m.note ? `<span style="color:var(--red)">${m.note}</span>` : ""}
+      </div>
+      ${actions ? `<div class="row" style="grid-column:2/4">${actions(m, i)}</div>` : ""}
+    </div>`).join("")}</div>`;
+}
+function toastHtml() { return S.toast ? `<div class="toast ${S.toast[0]}" role="status">${S.toast[1]}</div>` : ""; }
+function noSite() { return `<p class="muted">Талбай бүртгэгдээгүй байна. Компани эхлээд барьцаагаа түгжинэ.</p>`; }
+
+const VIEWS = {
+  company() {
+    const a = S.sites[0];
+    if (!a) return `${toastHtml()}<h2>Шинэ талбай бүртгэх</h2>
+      <dl class="kv"><dt>Компани</dt><dd>${SITE_A.company}</dd><dt>Лиценз</dt><dd class="mono">${SITE_A.license}</dd><dt>Талбай</dt><dd>${SITE_A.area}</dd><dt>Барьцаа</dt><dd>${tug(SITE_A.deposit)}</dd><dt>Хуваарь</dt><dd>30% техникийн · 30% биологийн (NDVI ≥ 0.20) · 40% комисс</dd></dl>
+      <div class="row"><button class="primary" data-act="create">Барьцаа түгжих</button></div>`;
+    return `${toastHtml()}${S.sites.map(siteCard).join('<hr style="border:0;border-top:1px solid var(--line);width:100%">')}
+      <h2>Нотолгоо илгээх</h2>
+      <p class="muted" style="margin:0;font-size:.85rem">Жишээ файл сонгох эсвэл өөрийн файлаа оруулна. Таны файл хаашаа ч илгээгдэхгүй, зөвхөн hash нь хөтөч дотор бодогдоно.</p>
+      ${msList(a, (m, i) => m.status === "none" || m.status === "rej" ? `
+        ${i === 0 ? `<button data-act="sub0">Акт + GPS зураг</button>` : ""}
+        ${i === 1 ? `<button data-act="sub1a">NDVI 7-р сар</button><button data-act="sub1b">NDVI 9-р сар</button>` : ""}
+        ${i === 2 ? `<button data-act="sub2">Комиссын акт</button>` : ""}
+        <label class="file" style="cursor:pointer">Өөрийн файл<small>hash бодогдоно</small><input type="file" data-ms="${i}" hidden></label>` : "")}
+      <h3 style="margin-top:6px">Өөр лиценз: MV-020011 (Манлай)</h3>
+      <div class="row"><button class="warn" data-act="fraud">Ханбогдын акт, зургийг энд дахин ашиглах</button></div>
+      ${S.sites[1] ? msList(S.sites[1]) : ""}`;
+  },
+  inspector() {
+    const a = S.sites[0]; if (!a) return noSite();
+    const m1 = a.ms[1];
+    return `${toastHtml()}${siteCard(a)}
+      <div><h2>Хиймэл дагуулын шалгалт <span class="mock">симуляц</span></h2>
+      <p class="muted" style="margin:4px 0 8px;font-size:.85rem">Sentinel-2 зургаас лицензийн талбайн (тасархай шугам) дундаж NDVI-г тооцно. Босго 0.20.</p>
+      <div class="sat"><figure><canvas id="satA"></canvas><figcaption>2025-08 · олборлолтын дараа · <span class="ndvi">0.08</span></figcaption></figure>
+      <figure><canvas id="satB"></canvas><figcaption>${m1.ndvi ? (m1.ndvi < .2 ? "2026-07" : "2026-09") : "Сүүлийн зураг"} · <span class="ndvi" style="color:${(m1.ndvi ?? .08) >= .2 ? "var(--steppe)" : "var(--red)"}">${(m1.ndvi ?? .08).toFixed(2)}</span></figcaption></figure></div></div>
+      <h2>Хүлээгдэж буй нотолгоо</h2>
+      ${msList(a, (m, i) => m.status === "sub" && !m.insp ? `<button class="primary" data-act="iok" data-i="${i}">Батлах</button><button data-act="irej" data-i="${i}">Буцаах</button>` : "")}`;
+  },
+  community() {
+    const a = S.sites[0]; if (!a) return noSite();
+    return `${toastHtml()}<div class="qrbox"><div id="qr" aria-label="Талбайн QR код"><span class="mono" style="color:#1f2a24">QR · ${a.license}</span></div>
+      <div style="min-width:0;flex:1"><div class="label">Талбай дээрх самбарт наасан QR</div><h2 style="margin:2px 0 4px">${a.area}</h2>
+      <p class="muted" style="margin:0;font-size:.88rem">Малчин утсаараа уншуулахад энэ талбайн барьцаа, нөхөн сэргээлтийн явц, хэн юу баталсан нь нэг дор харагдана. Програм татах шаардлагагүй.</p></div></div>
+      <div class="sat"><figure><canvas id="satA"></canvas><figcaption>Өмнө · NDVI 0.08</figcaption></figure><figure><canvas id="satB"></canvas><figcaption>Одоо · NDVI ${(a.ms[1].ndvi ?? .08).toFixed(2)}</figcaption></figure></div>
+      ${siteCard(a)}
+      ${msList(a, (m, i) => m.status === "sub" && !m.comm ? `<button class="primary" data-act="cok" data-i="${i}">Газар дээр нь харсан, зөвшөөрч байна</button><button data-act="crej" data-i="${i}">Дутуу байна</button>` : "")}`;
+  },
+  decider() {
+    const a = S.sites[0]; if (!a) return noSite();
+    const frauds = S.chain.filter((b) => b.kind === "risk");
+    const rel = a.ms.filter((m) => m.status === "rel").length;
+    return `${toastHtml()}<div><div class="label">Аймгийн Байгаль орчны газар · хөрөнгө оруулагч банк</div><h2 style="margin-top:2px">Шийдвэр гаргах хуудас</h2></div>
+      ${siteCard(a)}
+      <div class="tw"><table><thead><tr><th>Үе шат</th><th>Төлөв</th><th>Нотолгооны hash</th><th>Байцаагч</th><th>Иргэд</th><th>Хугацаа</th></tr></thead><tbody>
+      ${a.ms.map((m) => `<tr><td>${m.name}</td><td>${chip(m.status)}</td><td class="mono">${short(m.hash)}</td><td>${m.insp ? "✓" : "—"}</td><td>${m.comm ? "✓" : "—"}</td><td>${m.decAt && m.subAt && m.status === "rel" ? Math.round((m.decAt - m.subAt) / DAY) + " хоног" : "—"}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="toast ${frauds.length ? "bad" : "ok"}"><b>Эрсдэлийн дохио: ${frauds.length}</b>${frauds.length ? "<br>" + frauds.map((b) => `• ${b.action} (${b.data.лиценз})`).join("<br>") : " — зөрүүтэй бүртгэл илрээгүй."}</div>
+      <p style="margin:0">Үе шат ${rel}/3 суллагдсан. Үлдсэн 40% нь комиссын акт, хоёр талын гарын үсэг ирэхэд л гарна. ${a.deadline}-нд дуусаагүй бол сумын санд очно.</p>
+      <div class="row"><button data-act="gocompany">Комиссын актыг хүлээх</button><button class="warn" data-act="forfeit" ${a.closed ? "disabled" : ""}>Хугацаа дууссан гэж үзэх (симуляц)</button></div>`;
+  },
+};
+
+function renderMetrics() {
+  const ev = S.metrics.evidenceMs, avg = ev.length ? ev.reduce((x, y) => x + y, 0) / ev.length / DAY : null;
+  const c = S.metrics.catchMs, cavg = c.length ? c.reduce((x, y) => x + y, 0) / c.length : null;
+  $("#metrics").innerHTML = `
+    <div class="metric"><span>Нотолгоо илгээснээс мөнгө суллах хүртэл</span><span class="v">${avg != null ? avg.toFixed(1) + " хоног" : "—"}</span>
+      <span class="b">Өнөөдөр: комисс жилд ~1 удаа очдог тул 6–12 сар (тооцоолол, пилотоор баталгаажуулна)</span></div>
+    <div class="metric"><span>Давхар нотолгооны оролдлого</span><span class="v" style="color:${S.metrics.dupAttempts ? "var(--red)" : "inherit"}">${S.metrics.dupCaught} / ${S.metrics.dupAttempts}</span>
+      <span class="b">Илрүүлсэн / нийт оролдлого. Цаасан системд илрүүлэх механизм байхгүй.</span></div>
+    <div class="metric"><span>Зөрүүтэй бүртгэлийг илрүүлсэн хугацаа</span><span class="v">${cavg != null ? cavg.toFixed(2) + " мс" : "—"}</span>
+      <span class="b">Хөтөч дотор бодитоор хэмжсэн (hash бодох + шалгах).</span></div>
+    <div class="metric"><span>NDVI босгоор хаагдсан хуурамч мэдүүлэг</span><span class="v">${S.metrics.lowNdvi}</span>
+      <span class="b">Ургамал ургаагүй байхад «дууссан» гэж мэдүүлсэн тохиолдол.</span></div>`;
+}
+function renderChain() {
+  $("#chainlen").textContent = S.chain.length + " блок";
+  $("#chain").innerHTML = S.chain.length ? S.chain.slice().reverse().map((b) => `<div class="blk ${b.kind}">
+    <div><b>#${b.n} ${b.actor}</b> · ${b.action}</div>
+    <div class="muted">${new Date(b.t).toLocaleDateString("mn-MN")} · ${Object.entries(b.data).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join(" · ")}</div>
+    <div class="mono h">${b.hash.slice(0, 24)}… ← ${b.prev.slice(0, 10)}…</div></div>`).join("") : `<p class="muted" style="margin:0">Одоогоор бичилт алга. «Дараагийн алхам» дарж эхлүүлнэ.</p>`;
+}
+function renderGuide() {
+  const st = STEPS[S.step];
+  $("#stepno").textContent = st ? `Алхам ${S.step + 1} / ${STEPS.length}` : "Жишээ дууслаа";
+  $("#steptext").textContent = st ? st.text : "Бүх алхам гүйцлээ. Табуудаар орж өөрөө туршиж болно.";
+  $("#stepsub").textContent = st ? st.sub : "Компани таб дээр өөрийн файлаа оруулж hash бодуулах, давхар ашиглахыг оролдох боломжтой.";
+  $("#dots").innerHTML = STEPS.map((_, i) => `<i class="${i < S.step ? "on" : ""}"></i>`).join("");
+  $("#next").disabled = !st;
+}
+function render() {
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", t.dataset.role === S.role));
+  $("#view").innerHTML = VIEWS[S.role]();
+  const a = S.sites[0];
+  if ($("#satA")) drawSat($("#satA"), .08, 7);
+  if ($("#satB")) drawSat($("#satB"), a?.ms[1].ndvi ?? .08, 11);
+  if ($("#qr") && window.QRCode) {
+    try { $("#qr").innerHTML = ""; new QRCode($("#qr"), { text: "https://nogoon-baritsaa.mn/site/" + a.license, width: 116, height: 116, colorDark: "#1f2a24", colorLight: "#ffffff" }); } catch {}
+  }
+  renderMetrics(); renderChain(); renderGuide();
+}
+
+/* ---------- Үйлдлүүд ---------- */
+let busy = false;
+async function act(fn) { if (busy) return; busy = true; try { await fn(); } finally { busy = false; render(); } }
+$("#next").addEventListener("click", () => act(async () => {
+  const st = STEPS[S.step]; if (!st) return;
+  S.toast = null; S.role = st.role; await st.run(); S.role = st.role; S.step++;
+}));
+$("#reset").addEventListener("click", () => { S = fresh(); render(); });
+document.querySelector(".tabs").addEventListener("click", (e) => { const t = e.target.closest(".tab"); if (t) { S.role = t.dataset.role; S.toast = null; render(); } });
+$("#view").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const a = S.sites[0], i = +b.dataset.i;
+  const map = {
+    create: async () => { await createSite(SITE_A); S.toast = ["ok", "Барьцаа ухаалаг гэрээнд түгжигдлээ."]; },
+    sub0: async () => { S.clock += DAY; await submit(a, 0, await bundle(FILES.akt, FILES.gps)); },
+    sub1a: async () => { S.clock += DAY; await submit(a, 1, FILES.ndviEarly); },
+    sub1b: async () => { S.clock += DAY; await submit(a, 1, FILES.ndviLate); },
+    sub2: async () => { S.clock += DAY; await submit(a, 2, FILES.komiss); },
+    fraud: async () => { if (!S.sites[1]) await createSite(SITE_B); await submit(S.sites[1], 0, await bundle(FILES.akt, FILES.gps)); },
+    iok: async () => { S.clock += DAY; await inspectorApprove(a, i); },
+    irej: async () => { await reject(a, i, "Байцаагч", "Нотолгоо хангалтгүй"); },
+    cok: async () => { S.clock += DAY; await communityApprove(a, i); },
+    crej: async () => { await reject(a, i, "Иргэд", "Газар дээр дутуу байна"); },
+    forfeit: async () => { S.clock = Date.parse("2027-07-01T00:00:00+08:00"); await forfeit(a); },
+    gocompany: async () => { S.role = "company"; S.toast = ["info", "Комиссын актыг 3-р үе шатанд илгээнэ."]; },
+  };
+  act(map[b.dataset.act]);
+});
+$("#view").addEventListener("change", (e) => {
+  const inp = e.target.closest("input[type=file]"); if (!inp || !inp.files[0]) return;
+  const f = inp.files[0], i = +inp.dataset.ms;
+  act(async () => { const bytes = new Uint8Array(await f.arrayBuffer()); S.clock += DAY; await submit(S.sites[0], i, { name: f.name, bytes, ndvi: i === 1 ? .27 : undefined }); });
+});
+
+S = fresh(); render();
+})();
+</script>
