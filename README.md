@@ -72,7 +72,7 @@ npm run demo      # нэг жишээг локал EVM дээр бүтэн аж�
 # Sepolia: SEPOLIA_RPC_URL=... PRIVATE_KEY=... npm run deploy
 ```
 
-Вэб демо: `web/index.html`-г хөтөчөөр нээнэ.
+Вэб демо: `web/index.html` (эсвэл GitHub Pages дээрх `docs/index.html`)-г хөтөчөөр нээнэ.
 
 ## Бүтэц
 
