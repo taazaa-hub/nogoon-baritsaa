@@ -1,0 +1,12 @@
+require("@nomicfoundation/hardhat-toolbox");
+
+/** Sepolia руу deploy хийх бол .env-д SEPOLIA_RPC_URL, PRIVATE_KEY тохируулна */
+const networks = {};
+if (process.env.SEPOLIA_RPC_URL && process.env.PRIVATE_KEY) {
+  networks.sepolia = { url: process.env.SEPOLIA_RPC_URL, accounts: [process.env.PRIVATE_KEY] };
+}
+
+module.exports = {
+  solidity: { version: "0.8.24", settings: { optimizer: { enabled: true, runs: 200 } } },
+  networks,
+};
