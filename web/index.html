@@ -83,6 +83,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .toast.ok{background:var(--steppe-soft);border-color:var(--steppe)}
 .toast.bad{background:var(--red-soft);border-color:var(--red);color:var(--ink);border-width:2px}
 .toast.bad b{color:var(--red)}
+.toast.fraud{padding:16px 18px;border-width:3px;box-shadow:0 0 0 4px var(--red-soft);animation:fraudPulse 1s ease-out 2}
+.toast.fraud .big{display:block;font-size:1.5rem;font-weight:800;color:var(--red);letter-spacing:.02em;margin-bottom:6px}
+@keyframes fraudPulse{0%{transform:scale(.97);box-shadow:0 0 0 0 var(--red)}100%{transform:scale(1);box-shadow:0 0 0 14px transparent}}
 .toast.info{background:var(--blue-soft);border-color:var(--blue)}
 .box{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:10px}
 .box.danger{border-color:var(--red);background:var(--red-soft)}
@@ -230,7 +233,7 @@ const L = {
     whoComm: "Ханбогд сумын иргэдийн төлөөлөл", fund: "Ханбогд сумын хөгжлийн сан",
     t_locked: "Барьцаа ухаалаг гэрээнд түгжигдлээ. Компани одоо үүнийг өөрөө гаргаж чадахгүй.",
     t_sub: "Нотолгоо бүртгэгдлээ. Гинжинд зөвхөн hash ({h}) хадгалагдсан, файл өөрөө компанид үлдэнэ.",
-    t_dup: "<b>⚠ Луйвар илэрлээ.</b> «{f}» файл {l} лицензийн «{m}» үе шатанд аль хэдийн нотолгоо болсон. Гэрээ татгалзаж, мөнгө гаргахгүй. {ms}-д илрүүлэв.",
+    t_dup: "<span class=\"big\">⚠ ЛУЙВАР ИЛЭРЛЭЭ!</span> «{f}» файл {l} лицензийн «{m}» үе шатанд аль хэдийн нотолгоо болсон. Гэрээ татгалзаж, мөнгө гаргахгүй. {ms}-д илрүүлэв.",
     t_low: "<b>Гэрээ татгалзав:</b> NDVI {v} < босго 0.20. Ургамал хангалттай ургаагүй байна.",
     t_half: "Нэг тал баталлаа. {w} батламж хүлээгдэж байна.", w_comm: "Иргэдийн", w_insp: "Байцаагчийн",
     t_rel: "Хоёр тал баталсан тул гэрээ {a}-г компанид автоматаар шилжүүлэв.", t_rej: "Татгалзлаа: {r}. Компани шинэ нотолгоогоор дахин илгээж болно.",
@@ -291,7 +294,7 @@ const L = {
     whoComm: "Khanbogd soum citizens’ representative", fund: "Khanbogd soum development fund",
     t_locked: "The bond is locked in the smart contract. The company can no longer take it out on its own.",
     t_sub: "Evidence recorded. Only the hash ({h}) is stored on-chain; the file stays with the company.",
-    t_dup: "<b>⚠ Fraud detected.</b> “{f}” was already used as evidence for “{m}” under licence {l}. The contract rejects it and releases no money. Detected in {ms}.",
+    t_dup: "<span class=\"big\">⚠ FRAUD DETECTED!</span> “{f}” was already used as evidence for “{m}” under licence {l}. The contract rejects it and releases no money. Detected in {ms}.",
     t_low: "<b>Contract rejected:</b> NDVI {v} < threshold 0.20. Vegetation has not grown enough.",
     t_half: "One side approved. Waiting for {w} approval.", w_comm: "the citizens’", w_insp: "the inspector’s",
     t_rel: "Both sides approved, so the contract automatically sent {a} to the company.", t_rej: "Rejected: {r}. The company can resubmit with new evidence.",
@@ -351,7 +354,7 @@ async function submit(site, i, file) {
     S.metrics.dupAttempts++; S.metrics.dupCaught++; S.metrics.catchMs.push(ms);
     m.status = "rej"; m.note = { k: "e_dup" };
     await record("a_contract", "e_dup", {}, [["d_license", site.license], ["d_file", file.name], ["k_areahash", short(h)], ["d_first", owner.license], ["d_time", msFmt(ms)]], "risk");
-    S.toast = ["bad", t("t_dup", { f: esc(file.name), l: owner.license, m: t("ms" + owner.ms), ms: msFmt(ms) })];
+    S.toast = ["bad fraud", t("t_dup", { f: esc(file.name), l: owner.license, m: t("ms" + owner.ms), ms: msFmt(ms) })];
     return false;
   }
   S.evidenceOwner[h] = { site: site.id, ms: i, license: site.license };
@@ -498,18 +501,13 @@ const VIEWS = {
     if (!a) return `${roleHead("company")}${toastHtml()}<h2>${t("newSite")}</h2>
       <dl class="kv"><dt>${t("k_license")}</dt><dd class="mono">${SITE_A.license}</dd><dt>${t("k_area")}</dt><dd>${t("areaA")}</dd><dt>${t("k_deposit")}</dt><dd>${money(SITE_A.deposit)}</dd><dt>${t("k_split")}</dt><dd>${t("split")}</dd></dl>
       <div class="row"><button class="primary" data-act="create">${t("lock")}</button></div>`;
-    const b = S.sites[1];
     return `${roleHead("company")}${toastHtml()}${siteCard(a)}
       <h2>${t("submitTitle")}</h2><p class="muted" style="margin:0;font-size:.86rem">${t("submitSub")}</p>
       ${msList(a, (m, i) => m.status === "none" || m.status === "rej" ? `
         ${i === 0 ? `<button data-act="sub0">${t("s_act")}</button>` : ""}
         ${i === 1 ? `<button data-act="sub1a">${t("s_ndvi7")}</button><button data-act="sub1b">${t("s_ndvi9")}</button>` : ""}
         ${i === 2 ? `<button data-act="sub2">${t("s_komiss")}</button>` : ""}
-        ${fileInput("own-" + i, t("ownFile"), i, 0)}` : "")}
-      <div class="box danger"><h3>${t("fraudTitle")}</h3><p class="muted" style="margin:0;font-size:.86rem">${t("fraudSub")}</p>
-        <div class="row"><button class="warn" data-act="fraud" ${a.ms[0].status === "none" || (b && b.ms[0].status === "sub") ? "disabled" : ""}>${t("fraudBtn")}</button>${fileInput("fraud-own", t("fraudOwn"), 0, 1)}</div>
-        ${a.ms[0].status === "none" ? `<p class="muted" style="margin:8px 0 0;font-size:.86rem">${t("fraudNeedFirst")}</p>` : ""}
-        ${b ? msList(b) : ""}</div>`;
+        ${fileInput("own-" + i, t("ownFile"), i, 0)}` : "")}`;
   },
   inspector() {
     const a = S.sites[0]; if (!a) return roleHead("inspector") + noSite();
