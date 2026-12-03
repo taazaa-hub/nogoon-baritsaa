@@ -210,8 +210,8 @@ const L = {
     newSite: "Шинэ талбай бүртгэх", lock: "Барьцаа түгжих", noSite: "Талбай бүртгэгдээгүй байна. Уурхай табаас эхлээд барьцаагаа түгжинэ.",
     submitTitle: "Нотолгоо илгээх", submitSub: "Жишээ файл сонгох эсвэл өөрийн зураг, актаа оруулна. Файл хаашаа ч явахгүй, зөвхөн hash нь хөтөч дотор бодогдоно.",
     s_act: "Акт + GPS зураг", s_ndvi7: "NDVI 7-р сар", s_ndvi9: "NDVI 9-р сар", s_komiss: "Комиссын акт", ownFile: "Өөрийн файл оруулах",
-    fraudTitle: "Луйвар туршиx: өөр лиценз MV-020011 (Манлай)", fraudSub: "Ханбогдод аль хэдийн ашигласан зураг, актаа эндээ дахин оруулж үзээрэй. Өмнө оруулсан өөрийн файлаа ч сонгож болно.",
-    fraudBtn: "Ханбогдын акт, зургийг дахин ашиглах", fraudOwn: "Файл сонгож илгээх",
+    fraudTitle: "Луйвар турших: өөр лиценз MV-020011 (Манлай)", fraudSub: "Ханбогдод аль хэдийн ашигласан зураг, актаа эндээ дахин оруулж үзээрэй. Өмнө оруулсан өөрийн файлаа ч сонгож болно.",
+    fraudBtn: "Ханбогдын акт, зургийг дахин ашиглах", fraudOwn: "Файл сонгож илгээх", fraudNeedFirst: "Эхлээд дээрх Ханбогдын 1-р үе шатанд «Акт + GPS зураг» илгээнэ. Дараа нь тэр файлыг энд дахин ашиглахад луйвар илэрнэ.",
     satTitle: "Хиймэл дагуулын шалгалт", mock: "симуляц", satSub: "Гулсуураар Sentinel-2-оос тооцсон NDVI-г өөрчилж, гэрээ хэрхэн шийдэхийг шууд харна. Босго 0.20.",
     before: "2025-08 · олборлолтын дараа", now: "Одоогийн зураг", ndviLabel: "Демо симуляц: хиймэл дагуул хэмжсэн NDVI. Бодит системд Sentinel-2 оракул автоматаар оруулна, байцаагч өөрчилж чадахгүй.",
     v_ok: "≥ 0.20 — гэрээ батлахыг зөвшөөрнө", v_bad: "< 0.20 — гэрээ батлахыг хориглоно", pending: "Хүлээгдэж буй нотолгоо",
@@ -272,7 +272,7 @@ const L = {
     submitTitle: "Submit evidence", submitSub: "Pick a sample file or upload your own photo or act. The file never leaves your browser; only its hash is computed.",
     s_act: "Act + GPS photo", s_ndvi7: "NDVI July", s_ndvi9: "NDVI September", s_komiss: "Commission act", ownFile: "Upload your own file",
     fraudTitle: "Fraud test: another licence MV-020011 (Manlai)", fraudSub: "Re-upload the photo and act already used in Khanbogd here. You can also pick your own file you uploaded before.",
-    fraudBtn: "Reuse the Khanbogd act and photo", fraudOwn: "Choose a file and submit",
+    fraudBtn: "Reuse the Khanbogd act and photo", fraudOwn: "Choose a file and submit", fraudNeedFirst: "First submit the \u201cAct + GPS photo\u201d to Khanbogd stage 1 above. Reusing that file here then triggers the fraud alert.",
     satTitle: "Satellite check", mock: "simulated", satSub: "Move the slider to change the NDVI computed from Sentinel-2 and see how the contract decides. Threshold 0.20.",
     before: "2025-08 · after mining", now: "Current image", ndviLabel: "Demo simulation: NDVI measured by satellite. In production a Sentinel-2 oracle feeds it automatically; the inspector cannot change it.",
     v_ok: "≥ 0.20 — contract allows approval", v_bad: "< 0.20 — contract blocks approval", pending: "Evidence waiting for review",
@@ -510,7 +510,8 @@ const VIEWS = {
         ${i === 2 ? `<button data-act="sub2">${t("s_komiss")}</button>` : ""}
         ${fileInput("own-" + i, t("ownFile"), i, 0)}` : "")}
       <div class="box danger"><h3>${t("fraudTitle")}</h3><p class="muted" style="margin:0;font-size:.86rem">${t("fraudSub")}</p>
-        <div class="row"><button class="warn" data-act="fraud" ${b && b.ms[0].status === "sub" ? "disabled" : ""}>${t("fraudBtn")}</button>${fileInput("fraud-own", t("fraudOwn"), 0, 1)}</div>
+        <div class="row"><button class="warn" data-act="fraud" ${a.ms[0].status === "none" || (b && b.ms[0].status === "sub") ? "disabled" : ""}>${t("fraudBtn")}</button>${fileInput("fraud-own", t("fraudOwn"), 0, 1)}</div>
+        ${a.ms[0].status === "none" ? `<p class="muted" style="margin:8px 0 0;font-size:.86rem">${t("fraudNeedFirst")}</p>` : ""}
         ${b ? msList(b) : ""}</div>`;
   },
   inspector() {
