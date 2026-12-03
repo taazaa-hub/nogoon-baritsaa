@@ -1,3 +1,3 @@
-Django>=5.0,<5.2
+Django>=5.2.8,<6.0
 # PostgreSQL ашиглах бол:
 # psycopg[binary]>=3.1
