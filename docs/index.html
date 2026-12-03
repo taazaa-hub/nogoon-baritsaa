@@ -109,6 +109,25 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .sim{font-size:.72rem;font-weight:700;color:var(--blue);background:var(--blue-soft);padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:middle}
 footer{font-size:.8rem;color:var(--muted)}
+.phone-ov{position:fixed;inset:0;background:rgba(20,26,23,.6);display:flex;align-items:center;justify-content:center;gap:24px;padding:16px;z-index:50;flex-wrap:wrap;overflow:auto}
+.phone-ov[hidden]{display:none}
+.phone{width:min(360px,100%);height:min(720px,90vh);background:var(--panel);border:10px solid #111;border-radius:36px;overflow:auto;padding:18px 14px;display:grid;gap:12px;align-content:start;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.phone .ph{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.phone .big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.phone .big div{background:var(--bg);border-radius:10px;padding:8px}
+.phone .big b{display:block;font-size:.95rem;line-height:1.2}
+.phone .big span{font-size:.7rem;color:var(--muted)}
+.phone .ev{font-size:.8rem;border-left:3px solid var(--line);padding-left:8px}
+.qrside{background:var(--panel);border-radius:14px;padding:14px;display:grid;gap:8px;justify-items:center;max-width:220px;text-align:center;font-size:.85rem}
+#qr{background:#fff;padding:8px;border-radius:8px;min-width:136px;min-height:136px;display:grid;place-items:center}
+.alert{background:var(--red-soft);border:2px solid var(--red);border-radius:8px;padding:8px 10px;font-size:.84rem;display:grid;gap:2px}
+.alert b{color:var(--red)}
+.blk.bad{border-color:var(--red);background:var(--red-soft)}
+.blk .vk{font-weight:700;color:var(--steppe)} .blk.bad .vk{color:var(--red)}
+.vres{font-size:.86rem;padding:8px 10px;border-radius:8px;margin-bottom:8px}
+.vres.ok{background:var(--steppe-soft);color:var(--steppe)} .vres.bad{background:var(--red-soft);color:var(--red);border:2px solid var(--red)}
+.late{color:var(--red);font-weight:700}
+@media (max-width:520px){.phone-ov{padding:0;align-items:stretch}.phone{border:0;border-radius:0;height:100vh;width:100%;box-shadow:none;padding-top:44px}.qrside{display:none}#phoneX{display:block!important}}
 @media (prefers-reduced-motion:reduce){.bar .tr b{transition:none}.toast.fraud{animation:none}}
 </style>
 
@@ -120,6 +139,7 @@ footer{font-size:.8rem;color:var(--muted)}
       <p>Уурхай ашиглалт эхлэхээс өмнө компани сумын иргэдтэй гэрээ байгуулна. Амлалтын мөнгө ухаалаг гэрээнд түгжигдэж, ажил хийгдэх тусам суллагдана. Ашгийн тодорхой хувь иргэдийн санд автоматаар орно. Төгрөг бүрийг хэн ч харна.</p>
     </div>
     <div class="row">
+      <button id="phoneBtn">📱 Иргэний утас</button>
       <button id="reset">Эхнээс нь</button>
       <a id="django-reg" href="/" style="display:none;align-items:center;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;font-weight:600">Бүртгэл</a>
       <script>if(location.pathname.indexOf("/demo")===0){document.getElementById("django-reg").style.display="inline-flex"}</script>
@@ -140,13 +160,20 @@ footer{font-size:.8rem;color:var(--muted)}
       <section class="panel">
         <div class="row" style="justify-content:space-between"><h2>Гинжин бүртгэл</h2><span class="mono muted" id="chainlen"></span></div>
         <p class="note" style="margin-bottom:10px">Блок бүр өмнөхийнхөө SHA-256 hash-ийг агуулна. Нэгийг засвал дараагийнх нь бүгд эвдэрнэ. Компани ч, байцаагч ч устгаж чадахгүй.</p>
+        <div class="row" id="chainActs" style="margin-bottom:10px"><button class="primary" data-cact="verify">✓ Гинжийг шалгах</button><button class="warn" data-cact="tamper">✎ Блок засаж үзэх</button><button data-cact="restore" id="restoreBtn" hidden>↺ Сэргээх</button></div>
+        <div id="verifyOut"></div>
         <div class="chain" id="chain"></div>
       </section>
     </aside>
   </div>
+  <div class="phone-ov" id="phoneOv" hidden>
+    <button id="phoneX" aria-label="Хаах" style="display:none;position:fixed;top:8px;right:8px;z-index:51">✕</button><div class="phone" id="phone" role="dialog" aria-label="Иргэний утасны харагдац"></div>
+    <div class="qrside"><b>Утсаараа уншуулах</b><div id="qr"></div><span class="muted">QR нь энэ хуудсыг утсанд иргэний харагдацаар нээнэ</span><button id="phoneClose">Хаах ✕</button></div>
+  </div>
   <footer>Демо: санал хураалт, ашгийн тайлан, мөнгөн дүн жишээ (симуляц). Блокчэйнийг браузер дотор SHA-256 гинжээр дуурайлгасан. Бодит хувилбарт Solidity ухаалаг гэрээ (contracts/) ашиглана.</footer>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 (() => {
 const $ = (s, r = document) => r.querySelector(s);
@@ -200,8 +227,55 @@ async function record(actor, text, data, kind = "ok") {
   const b = { n: S.chain.length + 1, t: S.clock, actor, text, data, kind, prev };
   b.hash = await sha256(prev + JSON.stringify({ actor, text, data, t: b.t }));
   S.chain.push(b);
+  S.verify = null;
   return b;
 }
+
+/* ---------- Гинж шалгах, засаж үзэх ---------- */
+async function verifyChain() {
+  let prev = "0".repeat(64), broken = -1;
+  for (const [i, b] of S.chain.entries()) {
+    const h = await sha256(b.prev + JSON.stringify({ actor: b.actor, text: b.text, data: b.data, t: b.t }));
+    if (broken < 0 && (h !== b.hash || b.prev !== prev)) broken = i;
+    prev = b.hash;
+  }
+  S.verify = { broken, n: S.chain.length };
+}
+async function tamperChain() {
+  if (!S.chain.length) { S.verify = { msg: "Гинж хоосон байна. Эхлээд гэрээ байгуулна уу." }; return; }
+  if (S.tamper) return verifyChain();
+  let i = -1;
+  for (let j = 0; j < S.chain.length; j++) if (S.chain[j].data.some(([k, v]) => /\d \d{3} \d{3}.*₮/.test(String(v)))) { i = j; break; }
+  if (i < 0) i = Math.max(0, S.chain.length - 2);
+  const b = S.chain[i];
+  S.tamper = { i, data: JSON.parse(JSON.stringify(b.data)) };
+  const di = b.data.findIndex(([k, v]) => /\d \d{3} \d{3}.*₮/.test(String(v)));
+  if (di >= 0) {
+    const [k, v] = b.data[di]; const num = parseFloat(String(v).replace(/[^\d.]/g, "")) || 0;
+    b.data[di] = [k, money(Math.round(num / 10))];
+    S.tamper.what = `«${k}» ${v} → ${money(Math.round(num / 10))}`;
+  } else { b.data.push(["Засвар", "нууцаар нэмсэн мөр"]); S.tamper.what = "нэг мөр нэмсэн"; }
+  await verifyChain();
+}
+function restoreChain() { if (!S.tamper) return; S.chain[S.tamper.i].data = S.tamper.data; S.tamper = null; return verifyChain(); }
+
+/* ---------- Хугацаа ---------- */
+const DUE = ["2027-09-30", "2028-06-30"];
+const dueT = (si) => Date.parse(DUE[si] + "T23:59:59+08:00");
+const isLate = (st, si) => st.status !== "rel" && S.clock > dueT(si);
+async function checkDeadlines() {
+  if (!S.ag.active) return 0;
+  let n = 0;
+  for (const [pi, p] of S.projects.entries()) for (const [si, st] of p.stages.entries()) {
+    if (!st.late && isLate(st, si)) {
+      st.late = true; n++;
+      await record("Ухаалаг гэрээ", `ХУГАЦАА ХЭТЭРСЭН: ${p.name} · ${si + 1}-р үе шат`, [["Хугацаа", DUE[si]], ["Мэдэгдэл", fmt(CO.voters) + " иргэнд"]], "risk");
+    }
+  }
+  return n;
+}
+const lateList = () => { const r = []; S.projects.forEach((p, pi) => p.stages.forEach((st, si) => { if (isLate(st, si)) r.push(`${p.name} · ${si + 1}-р үе шат (${DUE[si]})`); })); return r; };
+const day = (t) => new Date(t + 8 * 36e5).toISOString().slice(0, 10);
 
 /* ---------- Гэрээний алхмууд ---------- */
 async function maybeActivate() {
@@ -299,7 +373,8 @@ function stageRow(pi, si, actions) {
     <div class="sub"><span>${STAGES[si].ev}</span>
       ${st.hash ? `<span class="mono">hash ${short(st.hash)}</span>` : ""}
       ${st.status === "sub" || st.status === "rel" ? `<span class="sig ${st.insp ? "ok" : ""}">${st.insp ? "✓" : "○"} Байцаагч</span><span class="sig ${st.cit ? "ok" : ""}">${st.cit ? "✓" : "○"} Иргэд</span>` : ""}
-      ${st.note ? `<span style="color:var(--red);font-weight:600">${st.note}</span>` : ""}</div>
+      ${st.note ? `<span style="color:var(--red);font-weight:600">${st.note}</span>` : ""}
+      ${isLate(st, si) ? `<span class="late">⚠ Хугацаа хэтэрсэн (${DUE[si]})</span>` : st.status !== "rel" ? `<span>Хугацаа: ${DUE[si]}</span>` : ""}</div>
     ${actions ? `<div class="row acts">${actions}</div>` : ""}</div>`;
 }
 const canSubmit = (pi, si) => { const ss = S.projects[pi].stages; const st = ss[si]; return (st.status === "none" || st.status === "rej") && (si === 0 || ss[si - 1].status === "rel"); };
@@ -356,7 +431,10 @@ const VIEWS = {
 function renderDash() {
   const bal = S.fund.in - S.fund.out;
   const bar = (lab, v, max, txt) => `<div class="bar"><div class="lb"><span>${lab}</span><span class="muted">${txt}</span></div><div class="tr"><b style="width:${max ? Math.min(100, v / max * 100) : 0}%"></b></div></div>`;
+  const late = S.ag.active ? lateList() : [];
   $("#dash").innerHTML = `
+    <div class="row small" style="justify-content:space-between"><span>Өнөөдөр: <b>${day(S.clock)}</b></span>${S.ag.active ? `<button data-dact="ff">⏩ 6 сар урагшлуулах<span class="sim">симуляц</span></button>` : ""}</div>
+    ${late.length ? `<div class="alert"><b>⚠ Хоцорсон ажил: ${late.length}</b>${late.map((x) => `<span>${esc(x)}</span>`).join("")}<span class="muted">Гэрээ ${fmt(CO.voters)} иргэнд автоматаар мэдэгдсэн.</span></div>` : ""}
     <div class="kpis">
       <div class="kpi"><div class="v">${S.locked ? mShort(S.locked - S.released) : "—"}</div><div class="k">Түгжээтэй амлалт</div></div>
       <div class="kpi"><div class="v" style="color:var(--steppe)">${mShort(S.released)}</div><div class="k">Ажилд олгосон</div></div>
@@ -369,20 +447,70 @@ function renderDash() {
 }
 function renderChain() {
   $("#chainlen").textContent = S.chain.length + " блок";
-  $("#chain").innerHTML = S.chain.length ? S.chain.slice().reverse().map((b) => `<div class="blk ${b.kind}">
-    <div><b>#${b.n} ${esc(b.actor)}</b> · ${esc(b.text)}</div>
+  const V = S.verify;
+  $("#restoreBtn").hidden = !S.tamper;
+  $("#verifyOut").innerHTML = !V ? "" : V.msg ? `<div class="vres bad">${V.msg}</div>` : V.broken < 0
+    ? `<div class="vres ok"><b>✓ Гинж бүрэн бүтэн.</b> ${V.n} блокийн hash бүгд дахин тооцоолж таарлаа. Хэн ч өөрчлөөгүй.</div>`
+    : `<div class="vres bad"><b>⚠ Гинж эвдэрсэн!</b> #${V.broken + 1} блокийг өөрчилсөн${S.tamper && S.tamper.i === V.broken ? ` (${esc(S.tamper.what)})` : ""}. Түүний hash таарахгүй тул ${V.n - V.broken > 1 ? `тэр болон дараагийн ${V.n - V.broken - 1} блок` : "тэр блок"} итгэх боломжгүй. Бусад зангилааны хуулбартай зөрж, засвар шууд илэрнэ.</div>`;
+  $("#chain").innerHTML = S.chain.length ? S.chain.slice().reverse().map((b, ri) => { const i = S.chain.length - 1 - ri, bad = V && V.broken >= 0 && i >= V.broken; return `<div class="blk ${bad ? "bad" : b.kind}">
+    <div>${V && !V.msg ? `<span class="vk">${bad ? "✗" : "✓"}</span> ` : ""}<b>#${b.n} ${esc(b.actor)}</b> · ${esc(b.text)}</div>
     <div class="muted">${new Date(b.t).toISOString().slice(0, 10)}${b.data.map(([k, v]) => ` · ${esc(k)}: ${esc(v)}`).join("")}</div>
-    <div class="mono h">${b.hash.slice(0, 24)}… ← ${b.prev.slice(0, 10)}…</div></div>`).join("") : `<p class="muted" style="margin:0">Одоохондоо хоосон. «Гэрээ» таб дээрээс эхэлнэ.</p>`;
+    <div class="mono h">${b.hash.slice(0, 24)}… ← ${b.prev.slice(0, 10)}…</div></div>`; }).join("") : `<p class="muted" style="margin:0">Одоохондоо хоосон. «Гэрээ» таб дээрээс эхэлнэ.</p>`;
+}
+function renderPhone() {
+  const ov = $("#phoneOv"); if (ov.hidden) return;
+  const late = S.ag.active ? lateList() : [], bal = S.fund.in - S.fund.out, V = S.verify;
+  const recent = S.chain.slice(-4).reverse();
+  $("#phone").innerHTML = `
+    <div class="ph"><div><div class="label">Ханбогд сум · иргэн</div><h2>Манай сумын гэрээ</h2></div><span class="chip ${S.ag.active ? "rel" : "pend"}">${S.ag.active ? "Хүчин төгөлдөр" : "Байгуулагдаж буй"}</span></div>
+    <p class="small muted">${CO.name} · ${CO.license}. Ашгийн ${CO.sharePct}% иргэдэд.</p>
+    <div class="big"><div><b>${S.locked ? mShort(S.locked - S.released) : "—"}</b><span>Түгжээтэй</span></div><div><b style="color:var(--steppe)">${mShort(S.released)}</b><span>Ажилд олгосон</span></div><div><b style="color:var(--ochre)">${mShort(S.fund.in)}</b><span>Иргэдэд ашиг</span></div></div>
+    ${late.length ? `<div class="alert"><b>⚠ Хоцорсон ажил: ${late.length}</b>${late.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
+    <div style="display:grid;gap:8px"><b>Амлалтын биелэлт</b>${S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return `<div class="bar"><div class="lb"><span>${p.name}</span><span class="muted">${Math.round(r / p.budget * 100)}%</span></div><div class="tr"><b style="width:${r / p.budget * 100}%"></b></div></div>`; }).join("")}</div>
+    <div class="small"><b>Ашгийн сан:</b> ${money(bal)} үлдэгдэлтэй${S.fund.allocs.length ? ` · Шийдсэн: ${S.fund.allocs.map((x) => esc(x.name)).join(", ")}` : ""}</div>
+    ${bal > 0 ? `<button class="primary" data-pact="vote">Сангийн зарцуулалтад санал өгөх →</button>` : ""}
+    <div style="display:grid;gap:6px"><b>Сүүлийн үйлдэл</b>${recent.length ? recent.map((b) => `<div class="ev"><b>${esc(b.actor)}</b> · ${esc(b.text)}<div class="muted">${day(b.t)}</div></div>`).join("") : `<span class="muted small">Одоохондоо алга</span>`}</div>
+    <button data-pact="verify">✓ Гинжийг шалгах</button>
+    ${V && !V.msg ? (V.broken < 0 ? `<div class="vres ok">✓ ${V.n} блок бүгд бүрэн бүтэн</div>` : `<div class="vres bad">⚠ #${V.broken + 1} блок өөрчлөгдсөн байна!</div>`) : ""}`;
+}
+let qrDone = false;
+function openPhone() {
+  $("#phoneOv").hidden = false; renderPhone();
+  if (!qrDone && window.QRCode) { try { new QRCode($("#qr"), { text: location.href.split("#")[0] + "#irgen", width: 120, height: 120, colorDark: "#1f2a24", colorLight: "#ffffff" }); qrDone = true; } catch (e) {} }
+  if (!qrDone && !window.QRCode) $("#qr").innerHTML = '<span style="color:#1f2a24;font-size:.75rem">QR харахад интернэт хэрэгтэй</span>';
 }
 function render() {
   const badge = { company: S.ag.active && (!S.locked), insp: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.insp)), cit: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.cit)) || (S.fund.in - S.fund.out > 0) };
   $("#tabs").innerHTML = TABS.map(([k, n]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${ICON[k]}${n}${badge[k] ? '<i class="dot" title="Хийх зүйл байна"></i>' : ""}</button>`).join("");
   $("#view").innerHTML = VIEWS[S.tab]();
-  renderDash(); renderChain();
+  renderDash(); renderChain(); renderPhone();
 }
 
 let busy = false;
-async function act(fn) { if (busy || !fn) return; busy = true; try { await fn(); } finally { busy = false; render(); } }
+async function act(fn) {
+  if (busy || !fn) return; busy = true;
+  try { await fn(); const n = await checkDeadlines(); if (n) S.toast = ["bad", `<b>⚠ Хугацаа хэтэрсэн ажил: ${n}.</b> Ухаалаг гэрээ ${fmt(CO.voters)} иргэнд автоматаар мэдэгдэж, ил тод самбарт улаанаар гаргалаа. Мөнгө түгжээтэй хэвээр.`]; }
+  finally { busy = false; render(); }
+}
+$("#dash").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-dact]"); if (!b) return;
+  act(async () => { S.clock += 182 * DAY; S.toast = ["info", `Хугацаа 6 сар урагшиллаа: өнөөдөр ${day(S.clock)}.`]; });
+});
+$("#chainActs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-cact]"); if (!b) return;
+  const f = { verify: verifyChain, tamper: tamperChain, restore: restoreChain }[b.dataset.cact];
+  act(f);
+});
+$("#phoneBtn").addEventListener("click", openPhone);
+$("#phoneClose").addEventListener("click", () => { $("#phoneOv").hidden = true; });
+$("#phoneX").addEventListener("click", () => { $("#phoneOv").hidden = true; });
+$("#phoneOv").addEventListener("click", (e) => {
+  if (e.target.id === "phoneOv") { $("#phoneOv").hidden = true; return; }
+  const b = e.target.closest("button[data-pact]"); if (!b) return;
+  if (b.dataset.pact === "verify") act(verifyChain);
+  if (b.dataset.pact === "vote") { $("#phoneOv").hidden = true; S.tab = "cit"; S.toast = null; render(); }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#phoneOv").hidden = true; });
 $("#reset").addEventListener("click", () => { S = fresh(); render(); });
 $("#tabs").addEventListener("click", (e) => { const tb = e.target.closest(".tab"); if (tb) { S.tab = tb.dataset.tab; S.toast = null; render(); } });
 $("#view").addEventListener("click", (e) => {
@@ -404,6 +532,7 @@ $("#view").addEventListener("change", (e) => {
   act(async () => submit(+inp.dataset.p, +inp.dataset.s, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }));
 });
 S = fresh(); render();
+if (location.hash === "#irgen") openPhone();
 })();
 </script>
 </body></html>
