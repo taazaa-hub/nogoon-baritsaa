@@ -2,7 +2,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 
 from .forms import CitizenRegisterForm, OrganizationRegisterForm
@@ -52,3 +52,11 @@ def demo(request):
     if not path.exists():
         raise Http404("docs/index.html олдсонгүй")
     return HttpResponse(path.read_text(encoding="utf-8"))
+
+
+def demo_pdf(request):
+    """Демогийн жишээ гэрээний PDF."""
+    path = settings.REPO_DIR / "docs" / "jishee_geree.pdf"
+    if not path.exists():
+        raise Http404("jishee_geree.pdf олдсонгүй")
+    return FileResponse(open(path, "rb"), content_type="application/pdf", filename="jishee_geree.pdf")

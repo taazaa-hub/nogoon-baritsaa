@@ -174,6 +174,7 @@ footer{font-size:.8rem;color:var(--muted)}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 (() => {
 const $ = (s, r = document) => r.querySelector(s);
@@ -192,16 +193,21 @@ const DAY = 864e5;
 
 /* ---------- Гэрээний нөхцөл ---------- */
 const CO = { name: "Говь Майнинг ХХК", license: "MV-017342", place: "Өмнөговь, Ханбогд сум", voters: 1240, sharePct: 1, reps: 7 };
-const PROJECTS = [
-  { name: "Цэцэрлэг №2-ын засвар (150 хүүхэд)", budget: 450e6 },
-  { name: "Сургуулийн дотуур байр шинэчлэх", budget: 600e6 },
-  { name: "Малчдад гүний худаг 4 ш", budget: 150e6 },
+/* Жишээ гэрээний PDF-ийн амлалтын мөрүүд (PDF уншигч ачаалагдаагүй үед ашиглана) */
+const SAMPLE_PDF = "jishee_geree.pdf";
+const SAMPLE_LINES = [
+  "1. Цэцэрлэг №2-ын засвар (150 хүүхэд) — 450 сая ₮",
+  "2. Сургуулийн дотуур байр шинэчлэх — 600 сая ₮",
+  "3. Малчдад гүний худаг 4 ш — 150 сая ₮",
+  "4. Сумын төвийн ундны усны шугам — 300 сая ₮",
+  "Компани улирал бүр цэвэр ашгийн 1% -ийг иргэдийн санд шилжүүлнэ.",
 ];
 const STAGES = [
   { name: "Ажил эхэлсэн: гэрээлэгч, материал", share: 30, ev: "Гэрээлэгчийн гэрээ + талбайн зураг" },
   { name: "Ажил дууссан, хүлээн авсан", share: 70, ev: "Хүлээн авах комиссын акт + зураг" },
 ];
-const TOTAL = PROJECTS.reduce((s, p) => s + p.budget, 0);
+const total = () => S.projects.reduce((s, p) => s + p.budget, 0);
+const newStages = () => STAGES.map(() => ({ status: "none", file: null, hash: null, insp: false, cit: false }));
 const CANDS = [
   { n: "Б. Энхжаргал", d: "Аймгийн МХГ-ын байцаагч, 12 жил" },
   { n: "«Ил Тод Аудит» ХХК", d: "Хараат бус аудитын компани" },
@@ -213,11 +219,12 @@ const FUND_OPTS = ["Сумын эмнэлгийн тоног төхөөрөмж"
 /* ---------- Төлөв ---------- */
 let S;
 function fresh() {
+  CO.sharePct = 1;
   return {
     tab: "agree", toast: null, clock: Date.parse("2026-12-10T10:00:00+08:00"),
     ag: { co: false, vote: null, insp: null, active: false, hash: null },
     locked: 0, released: 0,
-    projects: PROJECTS.map((p) => ({ ...p, stages: STAGES.map(() => ({ status: "none", file: null, hash: null, insp: false, cit: false })) })),
+    doc: null, projects: [],
     fund: { in: 0, out: 0, reports: [], allocs: [], vote: null },
     evidenceOwner: {}, chain: [], frauds: 0,
   };
@@ -277,15 +284,60 @@ async function checkDeadlines() {
 const lateList = () => { const r = []; S.projects.forEach((p, pi) => p.stages.forEach((st, si) => { if (isLate(st, si)) r.push(`${p.name} · ${si + 1}-р үе шат (${DUE[si]})`); })); return r; };
 const day = (t) => new Date(t + 8 * 36e5).toISOString().slice(0, 10);
 
+/* ---------- Гэрээний PDF ---------- */
+async function pdfLines(bytes) {
+  const L = window.pdfjsLib; if (!L) throw new Error("PDF уншигч ачаалагдсангүй");
+  L.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const doc = await L.getDocument({ data: bytes.slice() }).promise;
+  const lines = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const tc = await (await doc.getPage(i)).getTextContent();
+    const rows = new Map();
+    for (const it of tc.items) { if (!it.str) continue; const y = Math.round(it.transform[5] / 3); if (!rows.has(y)) rows.set(y, []); rows.get(y).push(it); }
+    [...rows.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => lines.push(its.sort((a, b) => a.transform[4] - b.transform[4]).map((x) => x.str).join("").replace(/\s+/g, " ").trim()));
+  }
+  return { pages: doc.numPages, lines: lines.filter(Boolean) };
+}
+function parseTerms(lines) {
+  const re = /^\s*(?:\d+[.)]|[-•–])\s*(.+?)\s*[—–:-]\s*(\d[\d\s.,]*?)\s*(сая|тэрбум)?\s*₮/;
+  const items = [];
+  for (const l of lines) {
+    const m = l.match(re); if (!m) continue;
+    const n = parseFloat(m[2].replace(/\s/g, "").replace(",", "."));
+    const mul = m[3] === "тэрбум" ? 1e9 : m[3] === "сая" ? 1e6 : 1;
+    if (n > 0) items.push({ name: m[1].trim(), budget: n * mul });
+  }
+  const sm = lines.join(" ").match(/ашгийн\s*(\d+(?:[.,]\d+)?)\s*%/i);
+  return { items, share: sm ? parseFloat(sm[1].replace(",", ".")) : null };
+}
+async function loadDoc(name, bytes, fallback) {
+  const hash = await sha256(bytes);
+  let parsed = null, pages = 0;
+  try { const t = await pdfLines(bytes); pages = t.pages; parsed = parseTerms(t.lines); } catch (e) { if (!fallback) { S.toast = ["bad", "PDF уншиж чадсангүй (" + esc(e.message || e) + "). Интернэттэй үед дахин оролдоно уу."]; return; } }
+  if ((!parsed || !parsed.items.length) && fallback) { parsed = parseTerms(SAMPLE_LINES); pages = pages || 1; }
+  if (!parsed.items.length) { S.toast = ["bad", "PDF дотроос амлалт олдсонгүй. Амлалтыг <b>«1. Ажлын нэр — 450 сая ₮»</b> хэлбэрээр жагсаасан гэрээ оруулна уу."]; return; }
+  S.projects = parsed.items.map((p) => ({ ...p, stages: newStages() }));
+  if (parsed.share) CO.sharePct = parsed.share;
+  S.doc = { name, hash, pages, n: parsed.items.length };
+  S.clock += DAY;
+  await record("Гэрээний талууд", "Гэрээний PDF байршуулав", [["Файл", name], ["PDF hash", short(hash)], ["Амлалт", `${parsed.items.length} ажил · ${mShort(total())}`], ["Ашгийн хувь", CO.sharePct + "%"]], "ok");
+  S.toast = ["ok", `<b>${esc(name)}</b> уншигдлаа: ${parsed.items.length} амлалт, нийт <b>${mShort(total())}</b>, ашгийн ${CO.sharePct}%. Файлын hash гинжинд бичигдлээ. Одоо гурван тал зөвшөөрнө.`];
+}
+async function loadSample() {
+  let bytes = null;
+  try { const r = await fetch(SAMPLE_PDF); if (r.ok) bytes = new Uint8Array(await r.arrayBuffer()); } catch (e) {}
+  if (!bytes) bytes = enc.encode(SAMPLE_LINES.join("\n"));
+  await loadDoc(SAMPLE_PDF, bytes, true);
+}
+
 /* ---------- Гэрээний алхмууд ---------- */
 async function maybeActivate() {
   const a = S.ag;
-  if (a.active || !a.co || !a.vote || a.insp == null) return;
-  const terms = JSON.stringify({ CO, PROJECTS, STAGES, insp: CANDS[a.insp].n, vote: a.vote });
-  a.hash = await sha256(terms);
+  if (a.active || !S.doc || !a.co || !a.vote || a.insp == null) return;
+  a.hash = S.doc.hash;
   a.active = true;
-  await record("Ухаалаг гэрээ", "Гэрээ хүчин төгөлдөр боллоо", [["Гэрээний hash", short(a.hash)], ["Амлалт", mShort(TOTAL)], ["Ашгийн хувь", CO.sharePct + "%"]], "ok");
-  S.toast = ["ok", `<b>Гэрээ хүчин төгөлдөр боллоо.</b> Гэрээний текстийн hash ${short(a.hash)} гинжинд бичигдлээ. Одоо компани амлалтын мөнгөө түгжинэ.`];
+  await record("Ухаалаг гэрээ", "Гэрээ хүчин төгөлдөр боллоо", [["Гэрээний PDF hash", short(a.hash)], ["Амлалт", mShort(total())], ["Ашгийн хувь", CO.sharePct + "%"]], "ok");
+  S.toast = ["ok", `<b>Гэрээ хүчин төгөлдөр боллоо.</b> PDF доторх ${S.projects.length} амлалт «Амлалтын биелэлт» самбарт гарлаа. Одоо компани амлалтын мөнгөө түгжинэ.`];
 }
 const A = {
   coSign: async () => { S.ag.co = true; S.clock += DAY; await record("Компани", "Гэрээнд гарын үсэг зурав", [["Компани", CO.name], ["Лиценз", CO.license]]); S.toast = ["ok", "Компани гарын үсэг зурлаа. Одоо иргэд санал өгнө."]; await maybeActivate(); },
@@ -297,9 +349,9 @@ const A = {
   },
   pickInsp: async (i) => { S.ag.insp = i; S.clock += DAY; await record("Иргэдийн төлөөлөгч", "Хараат бус байцаагч сонгов", [["Байцаагч", CANDS[i].n], ["Санал", "5/7"]], "cv"); S.toast = ["ok", `Иргэдийн төлөөлөгчид ${CANDS[i].n}-г байцаагчаар сонголоо.`]; await maybeActivate(); },
   lock: async () => {
-    S.locked = TOTAL; S.clock += 3 * DAY;
-    await record("Компани", "Амлалтын мөнгийг ухаалаг гэрээнд түгжив", [["Дүн", money(TOTAL)], ["Төсөл", PROJECTS.length]], "money");
-    S.toast = ["ok", `${money(TOTAL)} ухаалаг гэрээнд түгжигдлээ. Компани буцааж авч чадахгүй. Ажил хийгдэх тусам гэрээлэгчид шилжинэ.`];
+    S.locked = total(); S.clock += 3 * DAY;
+    await record("Компани", "Амлалтын мөнгийг ухаалаг гэрээнд түгжив", [["Дүн", money(S.locked)], ["Төсөл", S.projects.length]], "money");
+    S.toast = ["ok", `${money(S.locked)} ухаалаг гэрээнд түгжигдлээ. Компани буцааж авч чадахгүй. Ажил хийгдэх тусам гэрээлэгчид шилжинэ.`];
   },
   profit: async (q, p) => {
     const share = p * CO.sharePct / 100;
@@ -382,26 +434,31 @@ const canSubmit = (pi, si) => { const ss = S.projects[pi].stages; const st = ss[
 const VIEWS = {
   agree() {
     const a = S.ag;
-    return `${head("agree", "Иргэд ба компанийн гэрээ", "Олборлолт эхлэхээс өмнө байгуулна. Гурван тал зөвшөөрсөн үед л ухаалаг гэрээ идэвхжинэ.")}${toastHtml()}
-      <dl class="kv"><dt>Компани</dt><dd>${CO.name} · ${CO.license}</dd><dt>Байршил</dt><dd>${CO.place} · санал өгөх эрхтэй ${fmt(CO.voters)} иргэн</dd>
-        <dt>Ашгийн хувь</dt><dd>Улирал бүр цэвэр ашгийн <b>${CO.sharePct}%</b> иргэдийн санд автоматаар</dd><dt>Амлалт</dt><dd><b>${money(TOTAL)}</b>, урьдчилан түгжинэ</dd></dl>
-      <table><thead><tr><th>Амлалтын ажил</th><th class="num">Төсөв</th></tr></thead><tbody>${PROJECTS.map((p) => `<tr><td>${p.name}</td><td class="num">${mShort(p.budget)}</td></tr>`).join("")}</tbody></table>
-      <p class="muted small">Ажил бүр 2 үе шаттай: эхлэхэд 30%, дуусахад 70%. Байцаагч ба иргэдийн төлөөлөгч хоёулаа баталсан үед л мөнгө гэрээлэгчид шилжинэ.</p>
+    const d = S.doc, off = d ? "" : "disabled";
+    return `${head("agree", "Иргэд ба компанийн гэрээ", "Олборлолт эхлэхээс өмнө байгуулна. Гэрээний PDF-ийг оруулж, гурван тал зөвшөөрсөн үед л ухаалаг гэрээ идэвхжинэ.")}${toastHtml()}
+      <div class="box ${d ? "ok" : ""}"><h3>0. Гэрээний PDF оруулах</h3>
+        ${d ? `<span class="small">📄 <b>${esc(d.name)}</b> · ${d.pages} хуудас · PDF hash <span class="mono">${short(d.hash)}</span></span><span class="small muted">Доорх амлалтуудыг PDF-ээс автоматаар уншлаа. Гэрээ хүчин төгөлдөр болмогц «Амлалтын биелэлт» самбарт гарна.</span>`
+        : `<p class="small muted">Иргэд, компани хоёрын тохирсон гэрээг PDF-ээр оруулна. Систем доторх амлалтын ажил, төсөв, ашгийн хувийг уншиж ухаалаг гэрээнд хөрвүүлнэ. Амлалтыг «1. Ажлын нэр — 450 сая ₮» хэлбэрээр жагсаана.</p>
+        <div class="row"><button class="primary" data-act="sample">Жишээ гэрээ ашиглах</button><label class="file btn" for="pdfIn">📄 Өөрийн PDF оруулах<input type="file" id="pdfIn" accept="application/pdf,.pdf" data-kind="pdf" hidden></label><a class="small" href="${SAMPLE_PDF}" download>Жишээ PDF татах</a></div>`}</div>
+      ${d ? `<dl class="kv"><dt>Компани</dt><dd>${CO.name} · ${CO.license}</dd><dt>Байршил</dt><dd>${CO.place} · санал өгөх эрхтэй ${fmt(CO.voters)} иргэн</dd>
+        <dt>Ашгийн хувь</dt><dd>Улирал бүр цэвэр ашгийн <b>${CO.sharePct}%</b> иргэдийн санд автоматаар</dd><dt>Амлалт</dt><dd><b>${money(total())}</b>, урьдчилан түгжинэ</dd></dl>
+      <table><thead><tr><th>PDF доторх амлалт</th><th class="num">Төсөв</th></tr></thead><tbody>${S.projects.map((p) => `<tr><td>${p.name}</td><td class="num">${mShort(p.budget)}</td></tr>`).join("")}</tbody></table>
+      <p class="muted small">Ажил бүр 2 үе шаттай: эхлэхэд 30%, дуусахад 70%. Байцаагч ба иргэдийн төлөөлөгч хоёулаа баталсан үед л мөнгө гэрээлэгчид шилжинэ.</p>` : ""}
       <div class="steps3">
-        <div class="sstep ${a.co ? "done" : ""}"><span class="n">1 · КОМПАНИ</span><b>Гарын үсэг зурах</b>${a.co ? `<span class="sig ok">✓ Зурсан</span>` : `<button class="primary" data-act="coSign">Гарын үсэг зурах</button>`}</div>
+        <div class="sstep ${a.co ? "done" : ""}"><span class="n">1 · КОМПАНИ</span><b>Гарын үсэг зурах</b>${a.co ? `<span class="sig ok">✓ Зурсан</span>` : `<button class="primary" data-act="coSign" ${off}>Гарын үсэг зурах</button>`}</div>
         <div class="sstep ${a.vote ? "done" : ""}"><span class="n">2 · ИРГЭД</span><b>Санал хураалт</b><span class="muted small">Иргэн бүр утсаараа (ДАН-аар) нэвтэрч санал өгнө. Босго 50%.</span>
-          ${a.vote ? `<div class="vote"><b style="width:${a.vote.pct}%;background:var(--steppe)"></b><b style="width:${100 - a.vote.pct}%;background:var(--red)"></b></div><span class="small">Дэмжсэн <b>${a.vote.yes}</b> · Эсэргүүцсэн ${a.vote.no} · <b>${a.vote.pct}%</b></span>` : `<button class="primary" data-act="vote">Санал хураалт явуулах<span class="sim">симуляц</span></button>`}</div>
+          ${a.vote ? `<div class="vote"><b style="width:${a.vote.pct}%;background:var(--steppe)"></b><b style="width:${100 - a.vote.pct}%;background:var(--red)"></b></div><span class="small">Дэмжсэн <b>${a.vote.yes}</b> · Эсэргүүцсэн ${a.vote.no} · <b>${a.vote.pct}%</b></span>` : `<button class="primary" data-act="vote" ${off}>Санал хураалт явуулах<span class="sim">симуляц</span></button>`}</div>
         <div class="sstep ${a.insp != null ? "done" : ""}"><span class="n">3 · БАЙЦААГЧ</span><b>Иргэдийн төлөөлөгч сонгоно</b><span class="muted small">Компани байцаагч сонгохгүй. ${CO.reps} төлөөлөгч саналаар шийднэ.</span>
-          <div class="cand">${CANDS.map((c, i) => `<button data-act="pickInsp" data-i="${i}" class="${a.insp === i ? "sel" : ""}" ${a.insp != null ? "disabled" : ""}>${c.n}<small>${c.d}</small></button>`).join("")}</div></div>
+          <div class="cand">${CANDS.map((c, i) => `<button data-act="pickInsp" data-i="${i}" class="${a.insp === i ? "sel" : ""}" ${a.insp != null || !d ? "disabled" : ""}>${c.n}<small>${c.d}</small></button>`).join("")}</div></div>
       </div>
-      ${a.active ? `<div class="box ok"><b>✓ Гэрээ хүчин төгөлдөр</b><span class="small">Гэрээний текстийн hash <span class="mono">${short(a.hash)}</span>. Нэг үсэг өөрчлөгдвөл hash өөр болох тул гэрээг нууцаар засах боломжгүй.</span><div class="row"><button class="primary" data-act="go" data-i="company">Компани таб руу →</button></div></div>` : ""}`;
+      ${a.active ? `<div class="box ok"><b>✓ Гэрээ хүчин төгөлдөр</b><span class="small">Гэрээний текстийн hash <span class="mono">${short(a.hash)}</span>. PDF-ийн нэг үсэг өөрчлөгдвөл hash өөр болох тул гэрээг нууцаар засах боломжгүй. Амлалтууд «Амлалтын биелэлт» самбарт гарлаа.</span><div class="row"><button class="primary" data-act="go" data-i="company">Компани таб руу →</button></div></div>` : ""}`;
   },
   company() {
     if (!S.ag.active) return head("company", "Уул уурхайн компани", "Амлалтаа түгжиж, ашгийн тайлангаа илгээж, ажлын нотолгоо оруулна.") + needActive();
     const nextQ = QUARTERS[S.fund.reports.length];
     return `${head("company", "Уул уурхайн компани", "Амлалтаа түгжиж, ашгийн тайлангаа илгээж, ажлын нотолгоо оруулна. Мөнгөө өөрөө гаргаж чадахгүй.")}${toastHtml()}
       <div class="box"><h3>1. Амлалтын мөнгө түгжих</h3>
-        ${S.locked ? `<span class="sig ok">✓ ${money(S.locked)} түгжигдсэн</span>` : `<p class="small muted">Гэрээнд амласан ${mShort(TOTAL)}-ийг ухаалаг гэрээнд байршуулна. Компанийн мэдэлд буцаж орохгүй.</p><div class="row"><button class="primary" data-act="lock">${money(TOTAL)} түгжих</button></div>`}</div>
+        ${S.locked ? `<span class="sig ok">✓ ${money(S.locked)} түгжигдсэн</span>` : `<p class="small muted">Гэрээнд амласан ${mShort(total())}-ийг ухаалаг гэрээнд байршуулна. Компанийн мэдэлд буцаж орохгүй.</p><div class="row"><button class="primary" data-act="lock">${money(total())} түгжих</button></div>`}</div>
       <div class="box"><h3>2. Улирлын ашгийн тайлан</h3><p class="small muted">Аудитлагдсан тайлангийн hash гинжинд бичигдэнэ. Гэрээ ашгийн ${CO.sharePct}%-ийг өөрөө тооцоолж иргэдийн санд шилжүүлнэ.</p>
         <div class="row">${nextQ ? `<button data-act="profit">${nextQ.q}: ашиг ${mShort(nextQ.p)}</button>` : ""}<input class="inp" id="customProfit" type="number" min="0" step="1" placeholder="Ашиг, тэрбум ₮"><button data-act="profitCustom">Илгээх</button></div></div>
       <div class="box"><h3>3. Ажлын нотолгоо илгээх</h3><p class="small muted">Жишээ нотолгоо эсвэл өөрийн зураг, актаа оруулна. Файл бүрийн hash хадгалагдана. Нэг файлыг дахин ашиглавал луйвар гэж илэрнэ.</p>
@@ -440,7 +497,7 @@ function renderDash() {
       <div class="kpi"><div class="v" style="color:var(--steppe)">${mShort(S.released)}</div><div class="k">Ажилд олгосон</div></div>
       <div class="kpi"><div class="v" style="color:var(--ochre)">${mShort(S.fund.in)}</div><div class="k">Иргэдийн санд орсон ашиг</div></div>
     </div>
-    <div style="display:grid;gap:8px"><h3>Амлалтын биелэлт</h3>${S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return bar(p.name, r, p.budget, `${Math.round(r / p.budget * 100)}% · ${mShort(r)} / ${mShort(p.budget)}`); }).join("")}</div>
+    <div style="display:grid;gap:8px"><h3>Амлалтын биелэлт</h3>${S.ag.active ? `<p class="note" style="margin:0">📄 ${esc(S.doc.name)} · ${S.projects.length} амлалт · ${mShort(total())}</p>` + S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return bar(p.name, r, p.budget, `${Math.round(r / p.budget * 100)}% · ${mShort(r)} / ${mShort(p.budget)}`); }).join("") : `<p class="note" style="margin:0">${S.doc ? "PDF уншигдсан. Гурван тал зөвшөөрч гэрээ хүчин төгөлдөр болмогц доторх амлалтууд энд гарна." : "Гэрээний PDF оруулж, гэрээ хүчин төгөлдөр болсны дараа доторх амлалтууд энд гарна."}</p>`}</div>
     <div><h3>Ашгийн хувь (${CO.sharePct}%)</h3>
       ${S.fund.reports.length ? `<table><thead><tr><th>Улирал</th><th class="num">Ашиг</th><th class="num">Иргэдэд</th></tr></thead><tbody>${S.fund.reports.map((r) => `<tr><td>${r.q}</td><td class="num">${mShort(r.p)}</td><td class="num">${mShort(r.share)}</td></tr>`).join("")}</tbody></table><p class="note">Үлдэгдэл ${money(bal)} · Зарцуулсан ${money(S.fund.out)}</p>` : `<p class="note">Ашгийн тайлан хараахан ирээгүй.</p>`}</div>
     <div class="row small"><span>Гэрээ: <b style="color:${S.ag.active ? "var(--steppe)" : "var(--ochre)"}">${S.ag.active ? "хүчин төгөлдөр" : "байгуулагдаж буй"}</b></span>${S.frauds ? `<span style="color:var(--red);font-weight:700">⚠ Илэрсэн луйвар: ${S.frauds}</span>` : ""}</div>`;
@@ -466,7 +523,7 @@ function renderPhone() {
     <p class="small muted">${CO.name} · ${CO.license}. Ашгийн ${CO.sharePct}% иргэдэд.</p>
     <div class="big"><div><b>${S.locked ? mShort(S.locked - S.released) : "—"}</b><span>Түгжээтэй</span></div><div><b style="color:var(--steppe)">${mShort(S.released)}</b><span>Ажилд олгосон</span></div><div><b style="color:var(--ochre)">${mShort(S.fund.in)}</b><span>Иргэдэд ашиг</span></div></div>
     ${late.length ? `<div class="alert"><b>⚠ Хоцорсон ажил: ${late.length}</b>${late.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
-    <div style="display:grid;gap:8px"><b>Амлалтын биелэлт</b>${S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return `<div class="bar"><div class="lb"><span>${p.name}</span><span class="muted">${Math.round(r / p.budget * 100)}%</span></div><div class="tr"><b style="width:${r / p.budget * 100}%"></b></div></div>`; }).join("")}</div>
+    <div style="display:grid;gap:8px"><b>Амлалтын биелэлт</b>${!S.ag.active ? `<span class="muted small">Гэрээ хүчин төгөлдөр болсны дараа гарна.</span>` : S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return `<div class="bar"><div class="lb"><span>${p.name}</span><span class="muted">${Math.round(r / p.budget * 100)}%</span></div><div class="tr"><b style="width:${r / p.budget * 100}%"></b></div></div>`; }).join("")}</div>
     <div class="small"><b>Ашгийн сан:</b> ${money(bal)} үлдэгдэлтэй${S.fund.allocs.length ? ` · Шийдсэн: ${S.fund.allocs.map((x) => esc(x.name)).join(", ")}` : ""}</div>
     ${bal > 0 ? `<button class="primary" data-pact="vote">Сангийн зарцуулалтад санал өгөх →</button>` : ""}
     <div style="display:grid;gap:6px"><b>Сүүлийн үйлдэл</b>${recent.length ? recent.map((b) => `<div class="ev"><b>${esc(b.actor)}</b> · ${esc(b.text)}<div class="muted">${day(b.t)}</div></div>`).join("") : `<span class="muted small">Одоохондоо алга</span>`}</div>
@@ -518,10 +575,10 @@ $("#view").addEventListener("click", (e) => {
   const i = +b.dataset.i, pi = +b.dataset.p, si = +b.dataset.s, k = b.dataset.act;
   if (k === "go") { S.tab = b.dataset.i; S.toast = null; render(); return; }
   const map = {
-    coSign: A.coSign, vote: A.vote, pickInsp: () => A.pickInsp(i), lock: A.lock,
+    sample: loadSample, coSign: A.coSign, vote: A.vote, pickInsp: () => A.pickInsp(i), lock: A.lock,
     profit: () => { const q = QUARTERS[S.fund.reports.length]; return A.profit(q.q, q.p); },
     profitCustom: async () => { const v = parseFloat($("#customProfit").value); if (!(v > 0)) { S.toast = ["info", "Ашгийн дүнг тэрбум төгрөгөөр оруулна уу."]; return; } await A.profit(`Тайлан #${S.fund.reports.length + 1}`, v * 1e9); },
-    sub: () => submit(pi, si, { name: `${["tsetserleg", "dotuur_bair", "hudag"][pi]}_${si ? "akt" : "geree"}.pdf`, bytes: enc.encode(`demo|${pi}|${si}|${S.projects[pi].name}|${S.clock}`) }),
+    sub: () => submit(pi, si, { name: `${["tsetserleg", "dotuur_bair", "hudag", "us_shugam"][pi] || "ajil" + (pi + 1)}_${si ? "akt" : "geree"}.pdf`, bytes: enc.encode(`demo|${pi}|${si}|${S.projects[pi].name}|${S.clock}`) }),
     approve: () => approve(pi, si, b.dataset.who), reject: () => reject(pi, si, b.dataset.who), fundVote: () => fundVote(i),
   };
   act(map[k]);
@@ -529,6 +586,7 @@ $("#view").addEventListener("click", (e) => {
 $("#view").addEventListener("change", (e) => {
   const inp = e.target.closest("input[type=file]"); if (!inp || !inp.files[0]) return;
   const f = inp.files[0];
+  if (inp.dataset.kind === "pdf") { act(async () => loadDoc(f.name, new Uint8Array(await f.arrayBuffer()), false)); return; }
   act(async () => submit(+inp.dataset.p, +inp.dataset.s, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }));
 });
 S = fresh(); render();
