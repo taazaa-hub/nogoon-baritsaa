@@ -92,3 +92,25 @@ docs/                           илтгэлийн текст
 ## Лиценз
 
 MIT
+
+## Django backend: Иргэн ба Байгууллагын бүртгэл
+
+`backend/` хавтсанд Django 5.1 дээр бүртгэлийн систем бий:
+
+- **Иргэн:** овог нэр, регистр (давхардахгүй), утас, аймаг/сум/баг, «иргэдийн төлөөлөгч» эсэх.
+- **Байгууллага:** нэр, төрөл (уурхай / байцаагч / БОГ / банк / ТББ), улсын бүртгэлийн дугаар, уурхай бол MV- лиценз заавал, холбоо барих хүн. Админ баталгаажуулна.
+- Нэвтрэх, гарах, «Миний бүртгэл» хуудас, `/admin/` удирдлага. Live демо `/demo/` хаягаар нээгдэнэ.
+
+```bash
+cd backend
+python -m venv .venv && .venv\Scripts\activate      # Mac/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser                      # админ эрх
+python manage.py runserver                            # http://127.0.0.1:8000
+python manage.py test                                 # 8 тест
+```
+
+**Өгөгдлийн сан:** анхдагчаар SQLite (`backend/db.sqlite3`). PostgreSQL руу шилжих бол `pip install "psycopg[binary]"` хийгээд `DB_ENGINE=postgres DB_NAME DB_USER DB_PASSWORD DB_HOST DB_PORT` орчны хувьсагч тохируулна.
+
+GitHub Pages зөвхөн статик файл үзүүлдэг тул Django-г локал компьютер эсвэл Render/Railway зэрэг сервер дээр ажиллуулна.

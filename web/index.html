@@ -133,6 +133,8 @@ footer{font-size:.8rem;color:var(--muted)}
         <button id="lang-mn" data-lang="mn">MN</button><button id="lang-en" data-lang="en">EN</button>
       </div>
       <button id="reset" data-i18n="reset"></button>
+      <a id="django-reg" href="/" style="display:none;align-items:center;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;font-weight:600">Бүртгэл</a>
+      <script>if(location.pathname.indexOf("/demo")===0){document.getElementById("django-reg").style.display="inline-flex"}</script>
     </div>
   </header>
 

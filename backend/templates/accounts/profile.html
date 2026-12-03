@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}Миний бүртгэл{% endblock %}
+{% block content %}<h1>Миний бүртгэл</h1>
+<div class="panel">
+{% if citizen %}
+  <h2>👤 Иргэн {% if citizen.is_community_rep %}<span class="tag">Иргэдийн төлөөлөгч</span>{% endif %}</h2>
+  <dl><dt>Овог нэр</dt><dd>{{ citizen.last_name }} {{ citizen.first_name }}</dd>
+  <dt>Регистр</dt><dd>{{ citizen.register_no }}</dd><dt>Утас</dt><dd>{{ citizen.phone }}</dd>
+  <dt>Байршил</dt><dd>{{ citizen.get_aimag_display }}, {{ citizen.soum }}{% if citizen.bag %}, {{ citizen.bag }}{% endif %}</dd>
+  <dt>Имэйл</dt><dd>{{ user.email }}</dd></dl>
+{% elif org %}
+  <h2>🏢 {{ org.name }} {% if org.is_verified %}<span class="tag">Баталгаажсан</span>{% else %}<span class="tag warn">Баталгаажуулалт хүлээгдэж буй</span>{% endif %}</h2>
+  <dl><dt>Төрөл</dt><dd>{{ org.get_kind_display }}</dd><dt>Регистр</dt><dd>{{ org.register_no }}</dd>
+  {% if org.license_no %}<dt>Лиценз</dt><dd>{{ org.license_no }}</dd>{% endif %}
+  <dt>Холбоо барих</dt><dd>{{ org.contact_person }}, {{ org.phone }}</dd>
+  <dt>Байршил</dt><dd>{{ org.get_aimag_display }}{% if org.address %}, {{ org.address }}{% endif %}</dd>
+  <dt>Имэйл</dt><dd>{{ user.email }}</dd></dl>
+{% else %}
+  <p class="muted">Энэ хэрэглэгчид иргэн эсвэл байгууллагын бүртгэл холбогдоогүй (жишээ нь админ).</p>
+{% endif %}
+</div>
+<p style="margin-top:16px"><a class="btn primary" href="{% url 'demo' %}">Демо руу орох</a></p>
+{% endblock %}

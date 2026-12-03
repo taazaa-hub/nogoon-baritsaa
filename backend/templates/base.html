@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Ногоон барьцаа{% endblock %}</title>
+<style>
+:root{--bg:#f4f2ec;--panel:#fffdf8;--ink:#1f2a24;--muted:#5f6a64;--line:#ddd8cb;--steppe:#2f7d4f;--steppe-soft:#e2f0e6;--red:#b3361f;--red-soft:#f8e1dc;
+--f-body:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#141a16;--panel:#1c2420;--ink:#e8ece9;--muted:#9aa59f;--line:#2e3a33;--steppe:#5cc08a;--steppe-soft:#1f3a2b;--red:#ef7f6a;--red-soft:#3a1f1a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);line-height:1.5}
+.wrap{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+nav{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:24px}
+nav .brand{font-weight:800;font-size:1.2rem;color:var(--ink);text-decoration:none}
+nav .links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a{color:var(--steppe)}
+.btn,button{display:inline-block;font:inherit;font-weight:600;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;cursor:pointer}
+.btn.primary,button.primary{background:var(--steppe);border-color:var(--steppe);color:#fff}
+@media (prefers-color-scheme:dark){.btn.primary,button.primary{color:#0f1a14}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:700px){.grid2{grid-template-columns:1fr}}
+h1{font-size:1.8rem;margin:0 0 8px}h2{font-size:1.2rem;margin:0 0 8px}.muted{color:var(--muted)}
+.field{margin-bottom:14px}.field label{display:block;font-weight:600;margin-bottom:4px}
+.field input:not([type=checkbox]),.field select{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.field.check label{display:flex;gap:8px;align-items:center;font-weight:500}
+.help{font-size:.85rem;color:var(--muted)}.help ul{margin:4px 0;padding-left:18px}
+.err{color:var(--red);font-size:.9rem}.errlist{color:var(--red);margin:4px 0;padding-left:18px;font-size:.9rem}
+.msg{padding:10px 14px;border-radius:8px;background:var(--steppe-soft);margin-bottom:16px}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}@media (max-width:700px){.formgrid{grid-template-columns:1fr}}
+.full{grid-column:1/-1}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}dt{color:var(--muted)}dd{margin:0}
+.tag{display:inline-block;font-size:.8rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--steppe-soft);color:var(--steppe)}
+.tag.warn{background:var(--red-soft);color:var(--red)}
+</style>
+</head>
+<body><div class="wrap">
+<nav>
+  <a class="brand" href="{% url 'home' %}">🌱 Ногоон барьцаа</a>
+  <div class="links">
+    <a class="btn" href="{% url 'demo' %}">Демо</a>
+    {% if user.is_authenticated %}
+      <a class="btn" href="{% url 'profile' %}">{{ user.username }}</a>
+      <form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button type="submit">Гарах</button></form>
+    {% else %}
+      <a class="btn" href="{% url 'login' %}">Нэвтрэх</a>
+    {% endif %}
+  </div>
+</nav>
+{% for m in messages %}<div class="msg">{{ m }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</div></body></html>

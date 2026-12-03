@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Нэвтрэх{% endblock %}
+{% block content %}<h1>Нэвтрэх</h1>
+<div style="max-width:420px">{% include "accounts/_form.html" with submit="Нэвтрэх" %}</div>
+<p class="muted">Бүртгэлгүй юу? <a href="{% url 'home' %}">Бүртгүүлэх</a></p>{% endblock %}
