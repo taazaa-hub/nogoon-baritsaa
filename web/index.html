@@ -214,7 +214,8 @@ const SAMPLE_LINES = [
 ];
 const STAGES = [
   { name: "Ажил эхэлсэн: гэрээлэгч, материал", share: 30, ev: "Гэрээлэгчийн гэрээ + талбайн зураг" },
-  { name: "Ажил дууссан, хүлээн авсан", share: 70, ev: "Хүлээн авах комиссын акт + зураг" },
+  { name: "Ажлын явц: гол хэсэг хийгдсэн", share: 30, ev: "Явцын акт + зураг" },
+  { name: "Ажил дууссан, хүлээн авсан", share: 40, ev: "Хүлээн авах комиссын акт + зураг" },
 ];
 const total = () => S.projects.reduce((s, p) => s + p.budget, 0);
 const newStages = () => STAGES.map(() => ({ status: "none", file: null, hash: null, insp: false, cit: false }));
@@ -278,7 +279,7 @@ async function tamperChain() {
 function restoreChain() { if (!S.tamper) return; S.chain[S.tamper.i].data = S.tamper.data; S.tamper = null; return verifyChain(); }
 
 /* ---------- Хугацаа ---------- */
-const DUE = ["2027-09-30", "2028-06-30"];
+const DUE = ["2027-09-30", "2028-03-31", "2028-09-30"];
 const dueT = (si) => Date.parse(DUE[si] + "T23:59:59+08:00");
 const isLate = (st, si) => st.status !== "rel" && S.clock > dueT(si);
 async function checkDeadlines() {
@@ -290,19 +291,21 @@ async function checkDeadlines() {
       await record("Ухаалаг гэрээ", `ХУГАЦАА ХЭТЭРСЭН: ${p.name} · ${si + 1}-р үе шат`, [["Хугацаа", DUE[si]], ["Мэдэгдэл", fmt(CO.voters) + " иргэнд"]], "risk");
     }
   }
-  for (const p of S.projects) if (!p.lockLate && lockLate(p)) {
-    p.lockLate = true; n++;
-    await record("Ухаалаг гэрээ", `ТҮГЖЭЭ ХОЦОРСОН: ${p.name} · үлдэгдэл 70%`, [["Хугацаа", day(lockDue(p))], ["Олборлолтын зөвшөөрөл", "улаан"], ["Мэдэгдэл", fmt(CO.voters) + " иргэнд"]], "risk");
+  for (const p of S.projects) if (lockLate(p) && !p.lateK.includes(nextLock(p))) {
+    p.lateK.push(nextLock(p)); n++;
+    await record("Ухаалаг гэрээ", `ТҮГЖЭЭ ХОЦОРСОН: ${p.name} · ${nextLock(p) + 1}-р үе шатын ${STAGES[nextLock(p)].share}%`, [["Хугацаа", day(lockDue(p))], ["Олборлолтын зөвшөөрөл", "улаан"], ["Мэдэгдэл", fmt(CO.voters) + " иргэнд"]], "risk");
   }
   return n;
 }
 const LOCK_DAYS = 60;
 const tranche = (p, si) => p.budget * STAGES[si].share / 100;
 const lk0 = () => S.projects.length > 0 && S.projects.every((p) => p.lk[0]);
-const lockDue = (p) => p.rel1At + LOCK_DAYS * DAY;
-const lockLate = (p) => p.rel1At != null && !p.lk[1] && S.clock > lockDue(p);
+const nextLock = (p) => { for (let k = 1; k < STAGES.length; k++) if (!p.lk[k]) return p.stages[k - 1].status === "rel" ? k : -1; return -1; };
+const allLocked = (p) => p.lk.every(Boolean);
+const lockDue = (p) => { const k = nextLock(p); return k > 0 ? p.relAt[k - 1] + LOCK_DAYS * DAY : 0; };
+const lockLate = (p) => nextLock(p) > 0 && S.clock > lockDue(p);
 const permit = () => !lk0() ? "no" : S.projects.some(lockLate) ? "warn" : "ok";
-const lateList = () => { const r = []; S.projects.forEach((p, pi) => { p.stages.forEach((st, si) => { if (isLate(st, si)) r.push(`${p.name} · ${si + 1}-р үе шат (${DUE[si]})`); }); if (lockLate(p)) r.push(`${p.name} · 70% түгжээ (${day(lockDue(p))})`); }); return r; };
+const lateList = () => { const r = []; S.projects.forEach((p, pi) => { p.stages.forEach((st, si) => { if (isLate(st, si)) r.push(`${p.name} · ${si + 1}-р үе шат (${DUE[si]})`); }); if (lockLate(p)) r.push(`${p.name} · ${nextLock(p) + 1}-р үе шатын түгжээ (${day(lockDue(p))})`); }); return r; };
 const day = (t) => new Date(t + 8 * 36e5).toISOString().slice(0, 10);
 
 /* ---------- Гэрээний PDF ---------- */
@@ -337,7 +340,7 @@ async function loadDoc(name, bytes, fallback) {
   try { const t = await pdfLines(bytes); pages = t.pages; parsed = parseTerms(t.lines); } catch (e) { if (!fallback) { S.toast = ["bad", "PDF уншиж чадсангүй (" + esc(e.message || e) + "). Интернэттэй үед дахин оролдоно уу."]; return; } }
   if ((!parsed || !parsed.items.length) && fallback) { parsed = parseTerms(SAMPLE_LINES); pages = pages || 1; }
   if (!parsed.items.length) { S.toast = ["bad", "PDF дотроос амлалт олдсонгүй. Амлалтыг <b>«1. Ажлын нэр — 450 сая ₮»</b> хэлбэрээр жагсаасан гэрээ оруулна уу."]; return; }
-  S.projects = parsed.items.map((p) => ({ ...p, stages: newStages(), lk: [false, false], rel1At: null, lockLate: false }));
+  S.projects = parsed.items.map((p) => ({ ...p, stages: newStages(), lk: STAGES.map(() => false), relAt: [], lateK: [] }));
   if (parsed.share) CO.sharePct = parsed.share;
   S.doc = { name, hash, pages, n: parsed.items.length };
   S.clock += DAY;
@@ -374,7 +377,7 @@ const A = {
     const amt = S.projects.reduce((s, p) => s + tranche(p, 0), 0);
     S.projects.forEach((p) => { p.lk[0] = true; }); S.locked += amt; S.clock += 3 * DAY;
     await record("Компани", "Эхний түгжээ: ажил бүрийн 30%-ийг түгжив", [["Дүн", money(amt)], ["Ажил", S.projects.length], ["Нөхцөл", "олборлолтын зөвшөөрөл"]], "money");
-    S.toast = ["ok", `Эхний түгжээ <b>${money(amt)}</b> хийгдлээ. Олборлолт эхлүүлэх нөхцөл биеллээ. Үлдсэн ${mShort(total() - amt)}-ийг ажил бүрийн 1-р үе шат батлагдсаны дараа түгжинэ.`];
+    S.toast = ["ok", `Эхний түгжээ <b>${money(amt)}</b> хийгдлээ. Олборлолт эхлүүлэх нөхцөл биеллээ. Үлдсэн ${mShort(total() - amt)}-ийг үе шат бүр батлагдах тусам дараагийн хэсгээр нь түгжинэ.`];
   },
   mine: async () => {
     if (S.mining) return;
@@ -389,11 +392,11 @@ const A = {
     S.toast = ["ok", "⛏ Олборлолт эхэллээ. Эхний түгжээ хийгдсэн тул ухаалаг гэрээ зөвшөөрлөө. Одоо улирлын ашгийн тайлан илгээнэ."];
   },
   lock2: async (pi) => {
-    const p = S.projects[pi]; if (p.lk[1] || p.stages[0].status !== "rel") return;
-    const amt = tranche(p, 1), late = lockLate(p);
-    p.lk[1] = true; S.locked += amt; S.clock += 2 * DAY;
-    await record("Компани", `Үлдэгдэл 70% түгжив: ${p.name}`, [["Дүн", money(amt)], ["Хугацаа", late ? "хоцорсон" : "хугацаандаа"]], "money");
-    S.toast = ["ok", `${p.name}: үлдэгдэл <b>${money(amt)}</b> түгжигдлээ. Одоо 2-р үе шатын нотолгоо илгээж болно.${late ? " Хоцорсон түгжээ шийдэгдлээ." : ""}`];
+    const p = S.projects[pi], k = nextLock(p); if (k < 1) return;
+    const amt = tranche(p, k), late = lockLate(p);
+    p.lk[k] = true; S.locked += amt; S.clock += 2 * DAY;
+    await record("Компани", `${k + 1}-р үе шатын ${STAGES[k].share}% түгжив: ${p.name}`, [["Дүн", money(amt)], ["Хугацаа", late ? "хоцорсон" : "хугацаандаа"]], "money");
+    S.toast = ["ok", `${p.name}: ${k + 1}-р үе шатын <b>${money(amt)}</b> түгжигдлээ. Одоо энэ үе шатын нотолгоо илгээж болно.${late ? " Хоцорсон түгжээ шийдэгдлээ." : ""}`];
   },
   profit: async (q, p) => {
     const share = p * CO.sharePct / 100;
@@ -429,9 +432,9 @@ async function approve(pi, si, who) {
   if (st.insp && st.cit) {
     const amt = p.budget * STAGES[si].share / 100;
     st.status = "rel"; S.released += amt;
-    if (si === 0) p.rel1At = S.clock;
+    p.relAt[si] = S.clock;
     await record("Ухаалаг гэрээ", `Гэрээлэгчид мөнгө шилжүүлэв`, [["Ажил", p.name], ["Дүн", money(amt)]], "money");
-    S.toast = ["ok", `Хоёр тал баталсан тул <b>${money(amt)}</b> гэрээлэгчид автоматаар шилжлээ.${si === 0 ? ` Нөхцөлийн дагуу компани энэ ажлын үлдсэн 70%-ийг ${LOCK_DAYS} хоногт (${day(lockDue(p))}) түгжинэ.` : ""}`];
+    S.toast = ["ok", `Хоёр тал баталсан тул <b>${money(amt)}</b> гэрээлэгчид автоматаар шилжлээ.${si < STAGES.length - 1 ? ` Нөхцөлийн дагуу компани дараагийн ${STAGES[si + 1].share}%-ийг ${LOCK_DAYS} хоногт (${day(lockDue(p))}) түгжинэ.` : ""}`];
   } else S.toast = ["ok", who === "insp" ? "Байцаагч баталлаа. Иргэдийн төлөөлөгчийн батлалт хүлээгдэж байна." : "Иргэд баталлаа. Байцаагчийн батлалт хүлээгдэж байна."];
 }
 async function reject(pi, si, who) {
@@ -613,7 +616,7 @@ const VIEWS = {
       ${d ? `<dl class="kv"><dt>Компани</dt><dd>${CO.name} · ${CO.license}</dd><dt>Байршил</dt><dd>${CO.place} · санал өгөх эрхтэй ${fmt(CO.voters)} иргэн</dd>
         <dt>Ашгийн хувь</dt><dd>Улирал бүр цэвэр ашгийн <b>${CO.sharePct}%</b> иргэдийн санд автоматаар</dd><dt>Амлалт</dt><dd><b>${money(total())}</b>, урьдчилан түгжинэ</dd></dl>
       <table><thead><tr><th>PDF доторх амлалт</th><th class="num">Төсөв</th></tr></thead><tbody>${S.projects.map((p) => `<tr><td>${p.name}</td><td class="num">${mShort(p.budget)}</td></tr>`).join("")}</tbody></table>
-      <p class="muted small">Ажил бүр 2 үе шаттай: эхлэхэд 30%, дуусахад 70%. Байцаагч ба иргэдийн төлөөлөгч хоёулаа баталсан үед л мөнгө гэрээлэгчид шилжинэ.</p>` : ""}
+      <p class="muted small">Ажил бүр 3 үе шаттай: эхлэхэд 30%, явцад 30%, дуусахад 40%. Байцаагч ба иргэдийн төлөөлөгч хоёулаа баталсан үед л мөнгө гэрээлэгчид шилжинэ.</p>` : ""}
       <div class="steps3">
         <div class="sstep ${a.co ? "done" : ""}"><span class="n">1 · КОМПАНИ</span><b>Гарын үсэг зурах</b>${a.co ? `<span class="sig ok">✓ Зурсан</span>` : `<button class="primary" data-act="coSign" ${off}>Гарын үсэг зурах</button>`}</div>
         <div class="sstep ${a.vote ? "done" : ""}"><span class="n">2 · ИРГЭД</span><b>Санал хураалт</b><span class="muted small">Иргэн бүр утсаараа (ДАН-аар) нэвтэрч санал өгнө. Босго 50%.</span>
@@ -633,12 +636,12 @@ const VIEWS = {
           <div class="lr ${lk0() ? "done" : ""}"><span class="n">НӨХЦӨЛ 1 · ОЛБОРЛОЛТООС ӨМНӨ</span><b>Ажил бүрийн эхний 30% (${mShort(S.projects.reduce((s, p) => s + tranche(p, 0), 0))})</b><span class="small muted">Түгжээгүй бол олборлолт эхлүүлэх зөвшөөрөл гарахгүй.</span>
             ${lk0() ? `<span class="sig ok">✓ Түгжсэн</span>` : `<button class="primary" data-act="lock">${money(S.projects.reduce((s, p) => s + tranche(p, 0), 0))} түгжих</button>`}
             ${S.mining ? `<span class="sig ok">⛏ Олборлолт эхэлсэн · ${day(S.mining)}</span>` : `<button data-act="mine">⛏ Олборлолт эхлүүлэх</button>`}</div>
-          <div class="lr ${S.projects.every((p) => p.lk[1]) ? "done" : ""}"><span class="n">НӨХЦӨЛ 2 · АЖЛЫН ЯВЦААР</span><b>Үлдсэн 70%: ${S.projects.filter((p) => p.lk[1]).length}/${S.projects.length} ажил</b><span class="small muted">Ажлын 1-р үе шат батлагдмагц тэр ажлын 70%-ийг ${LOCK_DAYS} хоногт түгжинэ. Хоцорвол иргэдэд мэдэгдэж, олборлолтын зөвшөөрөл улаан болно.</span></div>
+          <div class="lr ${S.projects.every(allLocked) ? "done" : ""}"><span class="n">НӨХЦӨЛ 2 · АЖЛЫН ЯВЦААР</span><b>Дараагийн 30% + 40%: ${S.projects.filter(allLocked).length}/${S.projects.length} ажил бүрэн</b><span class="small muted">Үе шат батлагдах бүрт зөвхөн дараагийн хэсгийг (30%, дараа нь 40%) ${LOCK_DAYS} хоногт түгжинэ. Компанид нэг дор их мөнгө шаардахгүй. Хоцорвол иргэдэд мэдэгдэж, олборлолтын зөвшөөрөл улаан болно.</span></div>
         </div></div>
       <div class="box"><h3>2. Улирлын ашгийн тайлан</h3><p class="small muted">Аудитлагдсан тайлангийн hash гинжинд бичигдэнэ. Гэрээ ашгийн ${CO.sharePct}%-ийг өөрөө тооцоолж иргэдийн санд шилжүүлнэ.</p>
         ${!S.mining ? `<p class="small" style="color:var(--ochre)">Олборлолт эхэлсний дараа ашгийн тайлан илгээнэ.</p>` : `<div class="row">${nextQ ? `<button data-act="profit">${nextQ.q}: ашиг ${mShort(nextQ.p)}</button>` : ""}<input class="inp" id="customProfit" type="number" min="0" step="1" placeholder="Ашиг, тэрбум ₮"><button data-act="profitCustom">Илгээх</button></div>`}</div>
       <div class="box"><h3>3. Ажлын нотолгоо илгээх</h3><p class="small muted">Жишээ нотолгоо эсвэл өөрийн зураг, актаа оруулна. Файл бүрийн hash хадгалагдана. Нэг файлыг дахин ашиглавал луйвар гэж илэрнэ.</p>
-        ${!lk0() ? `<p class="small" style="color:var(--ochre)">Эхлээд эхний 30%-ийн түгжээг хийнэ.</p>` : S.projects.map((p, pi) => `<div class="proj"><h3><span>${p.name}</span><span class="muted">${mShort(p.budget)} · түгжсэн ${mShort(p.lk.reduce((s, l, si) => s + (l ? tranche(p, si) : 0), 0))}</span></h3><div class="ms">${STAGES.map((_, si) => stageRow(pi, si, canSubmit(pi, si) ? `<button data-act="sub" data-p="${pi}" data-s="${si}">Жишээ нотолгоо илгээх</button>${fileInput("f" + pi + si, pi, si)}` : si === 1 && !p.lk[1] && p.stages[0].status === "rel" ? `<button class="primary" data-act="lock2" data-p="${pi}">🔒 Үлдэгдэл 70% түгжих (${mShort(tranche(p, 1))})</button><span class="small ${lockLate(p) ? "late" : "muted"}">${lockLate(p) ? "⚠ Түгжих хугацаа хэтэрсэн" : "Түгжих хугацаа"}: ${day(lockDue(p))}</span>` : "")).join("")}</div></div>`).join("")}</div>`;
+        ${!lk0() ? `<p class="small" style="color:var(--ochre)">Эхлээд эхний 30%-ийн түгжээг хийнэ.</p>` : S.projects.map((p, pi) => `<div class="proj"><h3><span>${p.name}</span><span class="muted">${mShort(p.budget)} · түгжсэн ${mShort(p.lk.reduce((s, l, si) => s + (l ? tranche(p, si) : 0), 0))}</span></h3><div class="ms">${STAGES.map((_, si) => stageRow(pi, si, canSubmit(pi, si) ? `<button data-act="sub" data-p="${pi}" data-s="${si}">Жишээ нотолгоо илгээх</button>${fileInput("f" + pi + si, pi, si)}` : si === nextLock(p) ? `<button class="primary" data-act="lock2" data-p="${pi}">🔒 Дараагийн ${STAGES[si].share}% түгжих (${mShort(tranche(p, si))})</button><span class="small ${lockLate(p) ? "late" : "muted"}">${lockLate(p) ? "⚠ Түгжих хугацаа хэтэрсэн" : "Түгжих хугацаа"}: ${day(lockDue(p))}</span>` : "")).join("")}</div></div>`).join("")}</div>`;
   },
   insp() {
     if (!S.ag.active) return head("insp", "Хараат бус байцаагч", "Иргэдийн сонгосон байцаагч ажлыг газар дээр нь шалгана.") + needActive();
@@ -674,7 +677,7 @@ function renderDash() {
       <div class="kpi"><div class="v" style="color:var(--ochre)">${mShort(S.fund.in)}</div><div class="k">Иргэдийн санд орсон ашиг</div></div>
     </div>
     ${S.ag.active ? `<div class="lockst"><h3>Түгжих нөхцөл</h3>
-      <div><span class="sig ${lk0() ? "ok" : ""}">${lk0() ? "✓" : "○"} Эхний 30%</span><span class="sig ${permit() === "ok" ? "ok" : "bad"}">${permit() === "ok" ? "✓" : permit() === "warn" ? "⚠" : "✗"} Олборлолтын зөвшөөрөл${S.mining ? " · эхэлсэн" : ""}</span><span class="sig ${S.projects.every((p) => p.lk[1]) ? "ok" : ""}">Үлдсэн 70%: ${S.projects.filter((p) => p.lk[1]).length}/${S.projects.length}</span></div>
+      <div><span class="sig ${lk0() ? "ok" : ""}">${lk0() ? "✓" : "○"} Эхний 30%</span><span class="sig ${permit() === "ok" ? "ok" : "bad"}">${permit() === "ok" ? "✓" : permit() === "warn" ? "⚠" : "✗"} Олборлолтын зөвшөөрөл${S.mining ? " · эхэлсэн" : ""}</span><span class="sig ${S.projects.every(allLocked) ? "ok" : ""}">Бүрэн түгжсэн: ${S.projects.filter(allLocked).length}/${S.projects.length} ажил</span></div>
       <p class="note" style="margin:0">Түгжсэн ${mShort(S.locked)} / амласан ${mShort(total())}</p></div>` : ""}
     <div style="display:grid;gap:8px"><h3>Амлалтын биелэлт</h3>${S.ag.active ? `<p class="note" style="margin:0">📄 ${esc(S.doc.name)} · ${S.projects.length} амлалт · ${mShort(total())}</p>` + S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return bar(p.name, r, p.budget, `${Math.round(r / p.budget * 100)}% · ${mShort(r)} / ${mShort(p.budget)}`); }).join("") : `<p class="note" style="margin:0">${S.doc ? "PDF уншигдсан. Гурван тал зөвшөөрч гэрээ хүчин төгөлдөр болмогц доторх амлалтууд энд гарна." : "Гэрээний PDF оруулж, гэрээ хүчин төгөлдөр болсны дараа доторх амлалтууд энд гарна."}</p>`}</div>
     ${S.close.ended ? `<div style="display:grid;gap:8px"><h3>Хаалт ба нөхөн сэргээлт</h3>
@@ -721,7 +724,7 @@ function openPhone() {
   if (!qrDone && !window.QRCode) $("#qr").innerHTML = '<span style="color:#1f2a24;font-size:.75rem">QR харахад интернэт хэрэгтэй</span>';
 }
 function render() {
-  const badge = { company: S.ag.active && (!lk0() || !S.mining || S.projects.some((p) => !p.lk[1] && p.stages[0].status === "rel")), insp: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.insp)), cit: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.cit)) || (S.fund.in - S.fund.out > 0), close: !!S.mining && !S.close.done };
+  const badge = { company: S.ag.active && (!lk0() || !S.mining || S.projects.some((p) => nextLock(p) > 0)), insp: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.insp)), cit: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.cit)) || (S.fund.in - S.fund.out > 0), close: !!S.mining && !S.close.done };
   $("#tabs").innerHTML = TABS.map(([k, n]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${ICON[k]}${n}${badge[k] ? '<i class="dot" title="Хийх зүйл байна"></i>' : ""}</button>`).join("");
   $("#view").innerHTML = VIEWS[S.tab]();
   renderDash(); renderChain(); renderPhone();
@@ -764,7 +767,7 @@ $("#view").addEventListener("click", (e) => {
     sample: loadSample, coSign: A.coSign, vote: A.vote, pickInsp: () => A.pickInsp(i), lock: A.lock, mine: A.mine, lock2: () => A.lock2(pi),
     profit: () => { const q = QUARTERS[S.fund.reports.length]; return A.profit(q.q, q.p); },
     profitCustom: async () => { const v = parseFloat($("#customProfit").value); if (!(v > 0)) { S.toast = ["info", "Ашгийн дүнг тэрбум төгрөгөөр оруулна уу."]; return; } await A.profit(`Тайлан #${S.fund.reports.length + 1}`, v * 1e9); },
-    sub: () => submit(pi, si, { name: `${["tsetserleg", "dotuur_bair", "hudag", "us_shugam"][pi] || "ajil" + (pi + 1)}_${si ? "akt" : "geree"}.pdf`, bytes: enc.encode(`demo|${pi}|${si}|${S.projects[pi].name}|${S.clock}`) }),
+    sub: () => submit(pi, si, { name: `${["tsetserleg", "dotuur_bair", "hudag", "us_shugam"][pi] || "ajil" + (pi + 1)}_${["geree", "yavts", "akt"][si] || "akt" + si}.pdf`, bytes: enc.encode(`demo|${pi}|${si}|${S.projects[pi].name}|${S.clock}`) }),
     approve: () => approve(pi, si, b.dataset.who), reject: () => reject(pi, si, b.dataset.who), fundVote: () => fundVote(i),
   };
   act(map[k]);
