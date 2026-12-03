@@ -92,6 +92,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .lr .n{font-size:.7rem;letter-spacing:.06em;color:var(--muted);font-weight:700}
 .lockst{display:grid;gap:6px}.lockst>div{display:flex;flex-wrap:wrap;gap:6px 14px}
 .sig.bad{color:var(--red);border-color:var(--red)}
+.blk.sat{border-color:#5b6fd6}.blk.sat b{color:#5b6fd6}
+.sat{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.field,.nchart{width:100%;height:auto;display:block;border-radius:6px;margin-top:4px}
+.nchart{background:var(--bg)}.nchart .tx{font-size:9px;fill:var(--muted)}
+.legend{display:flex;gap:10px;margin-top:4px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.rsteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .inp{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-height:40px;width:11em}
 .side{display:grid;gap:16px}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -228,6 +234,7 @@ function fresh() {
     tab: "agree", toast: null, clock: Date.parse("2026-12-10T10:00:00+08:00"),
     ag: { co: false, vote: null, insp: null, active: false, hash: null },
     locked: 0, released: 0, mining: null,
+    close: { ended: null, fin: { insp: null, cit: null }, accepted: false, bond: 0, bondOut: 0, reads: [], paid: [false, false, false], conf: { insp: false, cit: false }, done: false },
     doc: null, projects: [],
     fund: { in: 0, out: 0, reports: [], allocs: [], vote: null },
     evidenceOwner: {}, chain: [], frauds: 0,
@@ -441,14 +448,116 @@ async function fundVote(i) {
   S.toast = ["ok", `Иргэдийн олонх «${FUND_OPTS[i]}»-г сонголоо. ${money(amt)} зориулалтын дансанд шилжлээ.`];
 }
 
+/* ---------- Хаалт ба нөхөн сэргээлт (Sentinel-2) ---------- */
+const RECL = { area: 120, bond: 2.4e9, base: 0.18, after: 0.03, seq: [0.06, 0.10, 0.14, 0.168] };
+const RSTEP = [{ at: 50, share: 30, n: "Ургамал 50% сэргэсэн" }, { at: 75, share: 30, n: "Ургамал 75% сэргэсэн" }, { at: 90, share: 40, n: "90% + газар дээрх баталгаа" }];
+const pctOf = (v) => Math.round(v / RECL.base * 100);
+const undone = () => S.projects.filter((p) => p.stages.some((st) => st.status !== "rel"));
+const lastNdvi = () => { const r = S.close.reads; return r.length ? r[r.length - 1].ndvi : null; };
+const C = {
+  endMine: async () => {
+    const c = S.close; if (c.ended || !S.mining) return;
+    S.clock += 30 * DAY; c.ended = S.clock;
+    await record("Компани", "Олборлолт дууссаныг мэдэгдэв", [["Лиценз", CO.license], ["Дараагийн шат", "амлалтын эцсийн хүлээн авалт"]], "ok");
+    S.toast = ["ok", "Олборлолт дууслаа. Одоо иргэд, байцаагч бүх амлалт биелсэн эсэхийг шалгаж батлах эсвэл татгалзана."];
+  },
+  finishAll: async () => {
+    for (const p of S.projects) {
+      if (!p.stages.some((st) => st.status !== "rel")) continue;
+      let amt = 0;
+      p.stages.forEach((st, si) => { if (!p.lk[si]) { p.lk[si] = true; S.locked += tranche(p, si); } if (st.status !== "rel") { st.status = "rel"; st.insp = st.cit = true; st.late = true; amt += tranche(p, si); } });
+      S.released += amt; S.clock += 20 * DAY;
+      await record("Ухаалаг гэрээ", `Ажил хүлээлгэж өгөв: ${p.name}`, [["Олгосон", money(amt)], ["Батлалт", "байцаагч + иргэд"]], "money");
+    }
+    S.toast = ["ok", "Үлдсэн ажлууд дуусч, үе шат бүр батлагдлаа. Одоо эцсийн хүлээн авалт хийнэ."];
+  },
+  fin: async (who, ok) => {
+    const c = S.close; if (c.accepted) return;
+    if (ok && undone().length) { S.toast = ["bad", "Биелээгүй амлалт байгаа тул батлах боломжгүй."]; return; }
+    c.fin[who] = ok; S.clock += 3 * DAY;
+    const actor = who === "insp" ? "Байцаагч" : "Иргэд";
+    if (!ok) {
+      const left = undone().reduce((s, p) => s + p.stages.reduce((a, st, si) => a + (st.status !== "rel" ? tranche(p, si) : 0), 0), 0);
+      await record(actor, "Эцсийн хүлээн авалтыг ТАТГАЛЗАВ", [["Шалтгаан", undone().length ? `${undone().length} амлалт биелээгүй` : "чанарын зөрчил"], ["Түгжээтэй үлдэгдэл", money(left)]], "risk");
+      S.toast = ["bad", `<b>${actor} эцсийн хүлээн авалтыг татгалзлаа.</b> Компани засаж дахин хүсэлт гаргана. Нөхөн сэргээлтийн шат эхлэхгүй, барьцаа буцаагдахгүй.`];
+      return;
+    }
+    await record(actor, "Амлалт бүрэн биелснийг батлав", [[who === "insp" ? "Байцаагч" : "Санал", who === "insp" ? CANDS[S.ag.insp].n : "68% дэмжсэн"]], who === "insp" ? "ok" : "cv");
+    if (c.fin.insp && c.fin.cit) {
+      c.accepted = true;
+      await record("Ухаалаг гэрээ", "Амлалтын эцсийн хүлээн авалт: БИЕЛСЭН", [["Амлалт", `${S.projects.length}/${S.projects.length}`], ["Олгосон", money(S.released)]], "ok");
+      S.toast = ["ok", "<b>Бүх амлалт биелснийг хоёр тал баталлаа.</b> Одоо газраа нөхөн сэргээх шат эхэлнэ."];
+    } else S.toast = ["ok", `${actor} баталлаа. ${who === "insp" ? "Иргэдийн" : "Байцаагчийн"} шийдвэр хүлээгдэж байна.`];
+  },
+  retry: async () => { S.close.fin = { insp: null, cit: null }; S.clock += 30 * DAY; await record("Компани", "Засвар хийж, эцсийн хүлээн авалтад дахин хүсэлт гаргав", [["Хүсэлт", "дахин шалгуулах"]]); S.toast = ["info", "Компани дахин хүсэлт гаргалаа. Байцаагч, иргэд дахин шалгана."]; },
+  bond: async () => {
+    const c = S.close; if (c.bond || !c.accepted) return;
+    c.bond = RECL.bond; S.clock += 10 * DAY;
+    const h = await sha256("S2|base|" + S.clock);
+    c.reads.push({ t: S.clock, ndvi: RECL.after, hash: h, cloud: 3 });
+    await record("Компани", "Нөхөн сэргээлтийн барьцаа түгжив", [["Дүн", money(c.bond)], ["Талбай", RECL.area + " га"]], "money");
+    await record("Sentinel-2", `Суурь зураг: NDVI ${RECL.after.toFixed(2)} (${pctOf(RECL.after)}%)`, [["Олборлолтын өмнө", RECL.base.toFixed(2)], ["Зургийн hash", short(h)]], "sat");
+    S.toast = ["ok", `${money(c.bond)} нөхөн сэргээлтийн барьцаа түгжигдлээ. Sentinel-2 хиймэл дагуул 5 хоног тутам зураг авч, NDVI-гаар ургамлын сэргэлтийг хэмжинэ.`];
+  },
+  sat: async () => {
+    const c = S.close; if (!c.bond || c.done) return;
+    const k = c.reads.length - 1; if (k >= RECL.seq.length) return;
+    S.clock += 365 * DAY;
+    const ndvi = RECL.seq[k], pc = pctOf(ndvi), h = await sha256("S2|" + k + "|" + S.clock);
+    c.reads.push({ t: S.clock, ndvi, hash: h, cloud: [4, 7, 2, 5][k] });
+    await record("Sentinel-2", `NDVI ${ndvi.toFixed(3)} · олборлолтын өмнөхийн ${pc}%`, [["Талбай", RECL.area + " га"], ["Үүл", [4, 7, 2, 5][k] + "%"], ["Зургийн hash", short(h)]], "sat");
+    let msg = `🛰 ${day(S.clock)}: NDVI ${ndvi.toFixed(3)}, ургамал олборлолтын өмнөхийн <b>${pc}%</b> хүртэл сэргэсэн.`;
+    for (let i = 0; i < 2; i++) if (!c.paid[i] && pc >= RSTEP[i].at) {
+      c.paid[i] = true; const amt = RECL.bond * RSTEP[i].share / 100; c.bondOut += amt;
+      await record("Ухаалаг гэрээ", `Нөхөн сэргээлтийн барьцааны ${RSTEP[i].share}%-ийг компанид буцаав`, [["Нөхцөл", RSTEP[i].n], ["Дүн", money(amt)]], "money");
+      msg += ` Босго ${RSTEP[i].at}% давсан тул барьцааны <b>${money(amt)}</b> компанид автоматаар буцлаа.`;
+    }
+    if (pc >= RSTEP[2].at) msg += " Эцсийн 40%-ийг байцаагч, иргэд газар дээр нь баталсны дараа буцаана.";
+    S.toast = ["ok", msg];
+  },
+  conf: async (who) => {
+    const c = S.close; if (c.done || pctOf(lastNdvi() || 0) < RSTEP[2].at) return;
+    c.conf[who] = true; S.clock += 5 * DAY;
+    await record(who === "insp" ? "Байцаагч" : "Иргэд", "Нөхөн сэргээлтийг газар дээр нь шалгаж батлав", [["NDVI", lastNdvi().toFixed(3)]], who === "insp" ? "ok" : "cv");
+    if (c.conf.insp && c.conf.cit) {
+      c.paid[2] = true; c.done = true; const amt = RECL.bond * RSTEP[2].share / 100; c.bondOut += amt;
+      await record("Ухаалаг гэрээ", "Нөхөн сэргээлт дууссан: барьцааны үлдэгдэл буцав, гэрээ хаагдав", [["Дүн", money(amt)], ["Нийт буцаасан", money(c.bondOut)]], "money");
+      S.toast = ["ok", `<b>Газар нөхөн сэргээгдлээ.</b> Хиймэл дагуул ба хоёр талын баталгаагаар барьцааны сүүлийн ${money(amt)} компанид буцаж, гэрээ бүрэн хаагдлаа.`];
+    } else S.toast = ["ok", `${who === "insp" ? "Байцаагч" : "Иргэд"} баталлаа. Нөгөө талын баталгаа хүлээгдэж байна.`];
+  },
+};
+function fieldSvg(ndvi) {
+  const W = 30, H = 14, ratio = Math.max(0, Math.min(1, (ndvi - RECL.after) / (RECL.base - RECL.after)));
+  let r = "";
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const edge = Math.min(x, y, W - 1 - x, H - 1 - y) / 7, n = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
+    const v = Math.max(0, Math.min(1, ratio * 1.35 - edge * 0.45 + (n - 0.5) * 0.35));
+    const c = [[164, 120, 72], [196, 170, 96], [140, 170, 80], [60, 140, 70]], t = v * 3, i = Math.min(2, Math.floor(t)), f = t - i;
+    const col = c[i].map((a, j) => Math.round(a + (c[i + 1][j] - a) * f));
+    r += `<rect x="${x * 10}" y="${y * 10}" width="10" height="10" fill="rgb(${col})"/>`;
+  }
+  return `<svg class="field" viewBox="0 0 300 140" role="img" aria-label="Талбайн NDVI зураг">${r}</svg>`;
+}
+function ndviChart() {
+  const rd = S.close.reads, W = 300, H = 140, x = (i) => 24 + i * ((W - 34) / Math.max(4, rd.length - 1 || 1)), y = (v) => H - 18 - v / 0.2 * (H - 30);
+  const pts = rd.map((r, i) => `${x(i).toFixed(1)},${y(r.ndvi).toFixed(1)}`).join(" ");
+  return `<svg class="nchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="NDVI график">
+    <line x1="24" x2="${W - 6}" y1="${y(RECL.base)}" y2="${y(RECL.base)}" stroke="var(--steppe)" stroke-dasharray="4 3"/><text x="${W - 8}" y="${y(RECL.base) - 4}" text-anchor="end" class="tx">олборлолтын өмнө ${RECL.base}</text>
+    ${RSTEP.map((st) => `<line x1="24" x2="${W - 6}" y1="${y(RECL.base * st.at / 100)}" y2="${y(RECL.base * st.at / 100)}" stroke="var(--line)"/><text x="26" y="${y(RECL.base * st.at / 100) - 3}" class="tx">${st.at}%</text>`).join("")}
+    <polyline points="${pts}" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+    ${rd.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.ndvi)}" r="3.5" fill="var(--blue)"/><text x="${x(i)}" y="${H - 4}" text-anchor="middle" class="tx">${day(r.t).slice(0, 4)}</text>`).join("")}
+  </svg>`;
+}
+
 /* ---------- Харагдац ---------- */
 const ICON = {
   agree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
   company: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V9l5 3V9l5 3V5h4v16"/></svg>',
   insp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10l6-6 3 3-6 6zM13 13l3 3M14 4l6 6M9 15l-4 4M17 17a3 3 0 0 0 3-3"/></svg>',
   cit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2.5 1-4.5 3-5 2 .5 3 2.5 3 5"/></svg>',
 };
-const TABS = [["agree", "Гэрээ"], ["company", "Компани"], ["insp", "Байцаагч"], ["cit", "Иргэд"]];
+const TABS = [["agree", "Гэрээ"], ["company", "Компани"], ["insp", "Байцаагч"], ["cit", "Иргэд"], ["close", "Хаалт · Нөхөн сэргээлт"]];
 const head = (k, title, sub) => `<div class="rolehead">${ICON[k]}<div><h2>${title}</h2><p>${sub}</p></div></div>`;
 const toastHtml = () => S.toast ? `<div class="toast ${S.toast[0]}" role="status">${S.toast[1]}</div>` : "";
 const chip = (s) => `<span class="chip ${s === "sub" ? "pend" : s}">${{ none: "Хүлээгдэж буй", sub: "Батлалт хүлээж буй", rel: "Мөнгө олгосон", rej: "Татгалзсан" }[s]}</span>`;
@@ -468,6 +577,31 @@ function stageRow(pi, si, actions) {
 const canSubmit = (pi, si) => { const p = S.projects[pi], ss = p.stages, st = ss[si]; return p.lk[si] && (st.status === "none" || st.status === "rej") && (si === 0 || ss[si - 1].status === "rel"); };
 
 const VIEWS = {
+  close() {
+    const H = head("close", "Хаалт ба нөхөн сэргээлт", "Олборлолт дууссаны дараа: амлалт бүрэн биелснийг иргэд, байцаагч батална. Дараа нь газраа нөхөн сэргээж, Sentinel-2 хиймэл дагуулаар хянана.");
+    if (!S.ag.active) return H + needActive();
+    const c = S.close, ud = undone(), nd = lastNdvi(), pc = nd != null ? pctOf(nd) : 0;
+    const finBtn = (who, label) => c.fin[who] === true ? `<span class="sig ok">✓ ${label} баталсан</span>` : c.fin[who] === false ? `<span class="sig bad">✗ ${label} татгалзсан</span>`
+      : `<div class="row"><button class="primary" data-cl="fin" data-who="${who}" data-ok="1" ${ud.length ? "disabled" : ""}>${label}: батлах</button><button class="warn" data-cl="fin" data-who="${who}" data-ok="0">${label}: татгалзах</button></div>`;
+    return `${H}${toastHtml()}
+      <div class="box ${c.ended ? "ok" : ""}"><h3>1. Олборлолт дуусгах</h3>
+        ${c.ended ? `<span class="sig ok">✓ Олборлолт дууссан · ${day(c.ended)}</span>` : !S.mining ? `<p class="small" style="color:var(--ochre)">Олборлолт эхлээгүй байна. «Компани» таб дээр эхлүүлнэ.</p>` : `<p class="small muted">Компани ашигт малтмалаа олборлож дуусахад гэрээ дараагийн шат руу шилжинэ.</p><div class="row"><button class="primary" data-cl="endMine">Олборлолт дууссаныг мэдэгдэх<span class="sim">симуляц</span></button></div>`}</div>
+      ${c.ended ? `<div class="box ${c.accepted ? "ok" : ""}"><h3>2. Амлалтын эцсийн хүлээн авалт</h3>
+        <p class="small muted">Гэрээнд амласан бүх ажил хийгдсэн байх ёстой. Иргэд ба байцаагч шалгаж батлах эсвэл татгалзана. Хоёулаа батлахгүй бол нөхөн сэргээлтийн шат эхлэхгүй.</p>
+        <table><thead><tr><th>Амлалт</th><th class="num">Биелэлт</th></tr></thead><tbody>${S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? STAGES[si].share : 0), 0); return `<tr><td>${esc(p.name)}</td><td class="num" style="color:${r === 100 ? "var(--steppe)" : "var(--red)"};font-weight:700">${r === 100 ? "✓ " : "✗ "}${r}%</td></tr>`; }).join("")}</tbody></table>
+        ${ud.length ? `<div class="alert"><b>⚠ Биелээгүй амлалт: ${ud.length}</b><span>Батлах боломжгүй. Татгалзаж болно.</span></div><div class="row"><button data-cl="finishAll">Үлдсэн ажлуудыг дуусгах<span class="sim">симуляц</span></button></div>` : ""}
+        ${c.accepted ? `<span class="sig ok">✓ Бүх амлалт биелсэн. Байцаагч ба иргэд баталсан.</span>` : `<div class="lrules"><div class="lr"><span class="n">БАЙЦААГЧ · ${esc(CANDS[S.ag.insp].n)}</span>${finBtn("insp", "Байцаагч")}</div><div class="lr"><span class="n">ИРГЭД · санал хураалт</span>${finBtn("cit", "Иргэд")}</div></div>
+          ${c.fin.insp === false || c.fin.cit === false ? `<div class="row"><button data-cl="retry">Компани засаад дахин хүсэлт гаргах<span class="sim">симуляц</span></button></div>` : ""}`}</div>` : ""}
+      ${c.accepted ? `<div class="box ${c.done ? "ok" : ""}"><h3>3. Нөхөн сэргээлт · Sentinel-2 хяналт</h3>
+        <p class="small muted">Компани ${RECL.area} га талбайг нөхөн сэргээнэ. Барьцааг ухаалаг гэрээнд түгжиж, ESA-ийн Sentinel-2 хиймэл дагуулын 10 м нарийвчлалтай зургаас NDVI ургамлын индексийг тооцно. Босго давах бүрт барьцааны хэсэг компанид автоматаар буцна. Сэргээхгүй бол барьцаагаар орон нутаг өөрөө сэргээлт хийлгэнэ.</p>
+        ${!c.bond ? `<div class="row"><button class="primary" data-cl="bond">${money(RECL.bond)} барьцаа түгжих</button></div>` : `
+        <div class="sat"><div><div class="small"><b>Талбай · ${day(c.reads[c.reads.length - 1].t)}</b> · NDVI ${nd.toFixed(3)} · <b style="color:${pc >= 90 ? "var(--steppe)" : "var(--ochre)"}">${pc}%</b></div>${fieldSvg(nd)}<div class="legend small muted"><span><i style="background:#a47848"></i>Хөрс</span><span><i style="background:#8caa50"></i>Сийрэг</span><span><i style="background:#3c8c46"></i>Сэргэсэн</span></div></div>
+          <div><div class="small"><b>NDVI-ийн өөрчлөлт</b> (Sentinel-2 L2A)</div>${ndviChart()}</div></div>
+        <div class="rsteps">${RSTEP.map((st, i) => `<div class="lr ${c.paid[i] ? "done" : ""}"><span class="n">${st.at}% · БАРЬЦААНЫ ${st.share}%</span><b>${mShort(RECL.bond * st.share / 100)}</b><span class="small muted">${st.n}</span>${c.paid[i] ? `<span class="sig ok">✓ Компанид буцсан</span>` : ""}</div>`).join("")}</div>
+        ${c.done ? `<span class="sig ok">✓ Нөхөн сэргээлт дууссан. Гэрээ бүрэн хаагдлаа.</span>` : `<div class="row">${c.reads.length - 1 < RECL.seq.length ? `<button class="primary" data-cl="sat">🛰 Sentinel-2 шинэ зураг (+1 жил)<span class="sim">симуляц</span></button>` : ""}
+          ${pc >= 90 ? `${c.conf.insp ? `<span class="sig ok">✓ Байцаагч</span>` : `<button data-cl="conf" data-who="insp">Байцаагч: газар дээр батлах</button>`}${c.conf.cit ? `<span class="sig ok">✓ Иргэд</span>` : `<button data-cl="conf" data-who="cit">Иргэд: газар дээр батлах</button>`}` : ""}</div>`}
+        <p class="note" style="margin:0">Үлдэгдэл барьцаа ${money(c.bond - c.bondOut)} · Компанид буцсан ${money(c.bondOut)}</p>`}</div>` : ""}`;
+  },
   agree() {
     const a = S.ag;
     const d = S.doc, off = d ? "" : "disabled";
@@ -543,6 +677,9 @@ function renderDash() {
       <div><span class="sig ${lk0() ? "ok" : ""}">${lk0() ? "✓" : "○"} Эхний 30%</span><span class="sig ${permit() === "ok" ? "ok" : "bad"}">${permit() === "ok" ? "✓" : permit() === "warn" ? "⚠" : "✗"} Олборлолтын зөвшөөрөл${S.mining ? " · эхэлсэн" : ""}</span><span class="sig ${S.projects.every((p) => p.lk[1]) ? "ok" : ""}">Үлдсэн 70%: ${S.projects.filter((p) => p.lk[1]).length}/${S.projects.length}</span></div>
       <p class="note" style="margin:0">Түгжсэн ${mShort(S.locked)} / амласан ${mShort(total())}</p></div>` : ""}
     <div style="display:grid;gap:8px"><h3>Амлалтын биелэлт</h3>${S.ag.active ? `<p class="note" style="margin:0">📄 ${esc(S.doc.name)} · ${S.projects.length} амлалт · ${mShort(total())}</p>` + S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return bar(p.name, r, p.budget, `${Math.round(r / p.budget * 100)}% · ${mShort(r)} / ${mShort(p.budget)}`); }).join("") : `<p class="note" style="margin:0">${S.doc ? "PDF уншигдсан. Гурван тал зөвшөөрч гэрээ хүчин төгөлдөр болмогц доторх амлалтууд энд гарна." : "Гэрээний PDF оруулж, гэрээ хүчин төгөлдөр болсны дараа доторх амлалтууд энд гарна."}</p>`}</div>
+    ${S.close.ended ? `<div style="display:grid;gap:8px"><h3>Хаалт ба нөхөн сэргээлт</h3>
+      <div class="small">Эцсийн хүлээн авалт: <b style="color:${S.close.accepted ? "var(--steppe)" : S.close.fin.insp === false || S.close.fin.cit === false ? "var(--red)" : "var(--ochre)"}">${S.close.accepted ? "✓ биелсэн" : S.close.fin.insp === false || S.close.fin.cit === false ? "✗ татгалзсан" : "шалгагдаж буй"}</b></div>
+      ${S.close.bond ? bar("🛰 Ургамлын сэргэлт (Sentinel-2 NDVI)", pctOf(lastNdvi()), 100, `${pctOf(lastNdvi())}% · NDVI ${lastNdvi().toFixed(3)}`) + `<p class="note" style="margin:0">Барьцаа ${mShort(S.close.bond)} · компанид буцсан ${mShort(S.close.bondOut)}</p>` : ""}</div>` : ""}
     <div><h3>Ашгийн хувь (${CO.sharePct}%)</h3>
       ${S.fund.reports.length ? `<table><thead><tr><th>Улирал</th><th class="num">Ашиг</th><th class="num">Иргэдэд</th></tr></thead><tbody>${S.fund.reports.map((r) => `<tr><td>${r.q}</td><td class="num">${mShort(r.p)}</td><td class="num">${mShort(r.share)}</td></tr>`).join("")}</tbody></table><p class="note">Үлдэгдэл ${money(bal)} · Зарцуулсан ${money(S.fund.out)}</p>` : `<p class="note">Ашгийн тайлан хараахан ирээгүй.</p>`}</div>
     <div class="row small"><span>Гэрээ: <b style="color:${S.ag.active ? "var(--steppe)" : "var(--ochre)"}">${S.ag.active ? "хүчин төгөлдөр" : "байгуулагдаж буй"}</b></span>${S.frauds ? `<span style="color:var(--red);font-weight:700">⚠ Илэрсэн луйвар: ${S.frauds}</span>` : ""}</div>`;
@@ -570,6 +707,7 @@ function renderPhone() {
     ${late.length ? `<div class="alert"><b>⚠ Хоцорсон ажил: ${late.length}</b>${late.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
     ${S.ag.active ? `<div class="small">Олборлолтын зөвшөөрөл: <b style="color:${permit() === "ok" ? "var(--steppe)" : "var(--red)"}">${permit() === "ok" ? "✓ нөхцөл биелсэн" : permit() === "warn" ? "⚠ түгжээ хоцорсон" : "✗ эхний түгжээ хийгдээгүй"}</b> · Түгжсэн ${mShort(S.locked)} / ${mShort(total())}</div>` : ""}
     <div style="display:grid;gap:8px"><b>Амлалтын биелэлт</b>${!S.ag.active ? `<span class="muted small">Гэрээ хүчин төгөлдөр болсны дараа гарна.</span>` : S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? p.budget * STAGES[si].share / 100 : 0), 0); return `<div class="bar"><div class="lb"><span>${p.name}</span><span class="muted">${Math.round(r / p.budget * 100)}%</span></div><div class="tr"><b style="width:${r / p.budget * 100}%"></b></div></div>`; }).join("")}</div>
+    ${S.close.bond ? `<div class="small">🛰 <b>Нөхөн сэргээлт:</b> ${pctOf(lastNdvi())}% (Sentinel-2 NDVI ${lastNdvi().toFixed(3)})${S.close.done ? " · ✓ дууссан" : ""}</div>` : S.close.ended ? `<div class="small"><b>Олборлолт дууссан.</b> Эцсийн хүлээн авалт: ${S.close.accepted ? "✓ биелсэн" : "шалгагдаж буй"}</div>` : ""}
     <div class="small"><b>Ашгийн сан:</b> ${money(bal)} үлдэгдэлтэй${S.fund.allocs.length ? ` · Шийдсэн: ${S.fund.allocs.map((x) => esc(x.name)).join(", ")}` : ""}</div>
     ${bal > 0 ? `<button class="primary" data-pact="vote">Сангийн зарцуулалтад санал өгөх →</button>` : ""}
     <div style="display:grid;gap:6px"><b>Сүүлийн үйлдэл</b>${recent.length ? recent.map((b) => `<div class="ev"><b>${esc(b.actor)}</b> · ${esc(b.text)}<div class="muted">${day(b.t)}</div></div>`).join("") : `<span class="muted small">Одоохондоо алга</span>`}</div>
@@ -583,7 +721,7 @@ function openPhone() {
   if (!qrDone && !window.QRCode) $("#qr").innerHTML = '<span style="color:#1f2a24;font-size:.75rem">QR харахад интернэт хэрэгтэй</span>';
 }
 function render() {
-  const badge = { company: S.ag.active && (!lk0() || !S.mining || S.projects.some((p) => !p.lk[1] && p.stages[0].status === "rel")), insp: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.insp)), cit: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.cit)) || (S.fund.in - S.fund.out > 0) };
+  const badge = { company: S.ag.active && (!lk0() || !S.mining || S.projects.some((p) => !p.lk[1] && p.stages[0].status === "rel")), insp: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.insp)), cit: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.cit)) || (S.fund.in - S.fund.out > 0), close: !!S.mining && !S.close.done };
   $("#tabs").innerHTML = TABS.map(([k, n]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${ICON[k]}${n}${badge[k] ? '<i class="dot" title="Хийх зүйл байна"></i>' : ""}</button>`).join("");
   $("#view").innerHTML = VIEWS[S.tab]();
   renderDash(); renderChain(); renderPhone();
@@ -617,6 +755,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#phoneO
 $("#reset").addEventListener("click", () => { S = fresh(); render(); });
 $("#tabs").addEventListener("click", (e) => { const tb = e.target.closest(".tab"); if (tb) { S.tab = tb.dataset.tab; S.toast = null; render(); } });
 $("#view").addEventListener("click", (e) => {
+  const cb = e.target.closest("button[data-cl]");
+  if (cb && !cb.disabled) { const k = cb.dataset.cl, w = cb.dataset.who; act(k === "fin" ? () => C.fin(w, cb.dataset.ok === "1") : k === "conf" ? () => C.conf(w) : C[k]); return; }
   const b = e.target.closest("button[data-act]"); if (!b || b.disabled) return;
   const i = +b.dataset.i, pi = +b.dataset.p, si = +b.dataset.s, k = b.dataset.act;
   if (k === "go") { S.tab = b.dataset.i; S.toast = null; render(); return; }
