@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="mn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ногоон барьцаа</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2048%2048%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Crect%20width%3D%2248%22%20height%3D%2248%22%20rx%3D%2212%22%20fill%3D%22%232f7d4f%22/%3E%3Cpath%20d%3D%22M24%208.5%2036.5%2013v10c0%208.2-5.6%2013.8-12.5%2016.5C17.1%2036.8%2011.5%2031.2%2011.5%2023V13z%22%20fill%3D%22%23fffdf8%22/%3E%3Cpath%20d%3D%22M24%2034V22%22%20stroke%3D%22%232f7d4f%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22/%3E%3Cpath%20d%3D%22M24%2027c-4.8%200-7.2-3.6-6.8-8%204.6%200%206.8%203.2%206.8%208z%22%20fill%3D%22%232f7d4f%22/%3E%3Cpath%20d%3D%22M24%2023.5c0-5%202.8-8%207.2-8%200%204.6-2.6%208-7.2%208z%22%20fill%3D%22%232f7d4f%22/%3E%3C/svg%3E">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Уурхайн компани сумын иргэдтэй гэрээ байгуулж, амлалт болон ашгийн хувийг ухаалаг гэрээгээр ил тод олгох демо">
 <style>
@@ -34,6 +35,10 @@ p{margin:0}
 .label{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
 header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
 header p{margin:4px 0 0;max-width:70ch;color:var(--muted)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.brand-mark{width:52px;height:52px;flex:none;filter:drop-shadow(0 2px 4px rgba(31,42,36,.18))}
+.brand h1{line-height:1.1;color:var(--steppe)}
+.brand .label{margin-top:3px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
 button,.btn{font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;cursor:pointer;min-height:40px}
 button:hover,.btn:hover{border-color:var(--steppe)}
@@ -149,8 +154,7 @@ footer{font-size:.8rem;color:var(--muted)}
 <div class="wrap">
   <header>
     <div>
-      <div class="label">Иргэд · Компани · Ухаалаг гэрээ</div>
-      <h1>Ногоон барьцаа</h1>
+      <div class="brand"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="var(--steppe)"/><path d="M24 8.5 36.5 13v10c0 8.2-5.6 13.8-12.5 16.5C17.1 36.8 11.5 31.2 11.5 23V13z" fill="#fffdf8"/><path d="M24 34V22" stroke="var(--steppe)" stroke-width="2.4" stroke-linecap="round"/><path d="M24 27c-4.8 0-7.2-3.6-6.8-8 4.6 0 6.8 3.2 6.8 8z" fill="var(--steppe)"/><path d="M24 23.5c0-5 2.8-8 7.2-8 0 4.6-2.6 8-7.2 8z" fill="var(--steppe)"/></svg><div><h1>Ногоон барьцаа</h1><div class="label">Иргэд · Компани · Ухаалаг гэрээ</div></div></div>
       <p>Уурхай ашиглалт эхлэхээс өмнө компани сумын иргэдтэй гэрээ байгуулна. Амлалтын мөнгө ухаалаг гэрээнд түгжигдэж, ажил хийгдэх тусам суллагдана. Ашгийн тодорхой хувь иргэдийн санд автоматаар орно. Төгрөг бүрийг хэн ч харна.</p>
     </div>
     <div class="row">
