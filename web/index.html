@@ -462,7 +462,7 @@ const C = {
     const c = S.close; if (c.ended || !S.mining) return;
     S.clock += 30 * DAY; c.ended = S.clock;
     await record("Компани", "Олборлолт дууссаныг мэдэгдэв", [["Лиценз", CO.license], ["Дараагийн шат", "амлалтын эцсийн хүлээн авалт"]], "ok");
-    S.toast = ["ok", "Олборлолт дууслаа. Одоо иргэд, байцаагч бүх амлалт биелсэн эсэхийг шалгаж батлах эсвэл татгалзана."];
+    S.toast = ["ok", "Олборлолт дууслаа. «Байцаагч», «Иргэд» таб дээр «Газар буцаан сэргээх хяналт» хэсэг нээгдлээ: бүх амлалт биелсэн эсэхийг шалгаж батлах эсвэл татгалзана."];
   },
   finishAll: async () => {
     for (const p of S.projects) {
@@ -515,7 +515,7 @@ const C = {
       await record("Ухаалаг гэрээ", `Нөхөн сэргээлтийн барьцааны ${RSTEP[i].share}%-ийг компанид буцаав`, [["Нөхцөл", RSTEP[i].n], ["Дүн", money(amt)]], "money");
       msg += ` Босго ${RSTEP[i].at}% давсан тул барьцааны <b>${money(amt)}</b> компанид автоматаар буцлаа.`;
     }
-    if (pc >= RSTEP[2].at) msg += " Эцсийн 40%-ийг байцаагч, иргэд газар дээр нь баталсны дараа буцаана.";
+    if (pc >= RSTEP[2].at) msg += " Эцсийн 40%-ийг байцаагч, иргэд газар дээр нь шалгаж, өөрсдийн таб дээрээс баталсны дараа буцаана.";
     S.toast = ["ok", msg];
   },
   conf: async (who) => {
@@ -579,21 +579,50 @@ function stageRow(pi, si, actions) {
 }
 const canSubmit = (pi, si) => { const p = S.projects[pi], ss = p.stages, st = ss[si]; return p.lk[si] && (st.status === "none" || st.status === "rej") && (si === 0 || ss[si - 1].status === "rel"); };
 
+const reclTodo = (who) => { const c = S.close; return !!c.ended && ((!c.accepted && c.fin[who] == null) || (!c.done && c.bond > 0 && !c.conf[who] && pctOf(lastNdvi() || 0) >= RSTEP[2].at)); };
+function reclBox(who) {
+  const c = S.close; if (!c.ended) return "";
+  const label = who === "insp" ? "Байцаагч" : "Иргэд", ud = undone(), nd = lastNdvi(), pc = nd != null ? pctOf(nd) : 0;
+  const okTxt = who === "insp" ? "Газар дээр шалгасан, батлах" : "Төлөөлөгчид батлах (6/7)";
+  let fin;
+  if (c.accepted) fin = `<span class="sig ok">✓ Бүх амлалт биелсэн. Байцаагч ба иргэд баталсан.</span>`;
+  else if (c.fin[who] === true) fin = `<span class="sig ok">✓ Та баталсан</span> <span class="small muted">${who === "insp" ? "Иргэдийн" : "Байцаагчийн"} шийдвэр хүлээгдэж байна.</span>`;
+  else if (c.fin[who] === false) fin = `<span class="sig bad">✗ Та татгалзсан</span> <span class="small muted">Компани засаад дахин хүсэлт гаргана.</span>`;
+  else fin = `${ud.length ? `<div class="alert"><b>⚠ Биелээгүй амлалт: ${ud.length}</b><span>Батлах боломжгүй. Татгалзах эрхтэй.</span></div>` : ""}<div class="row"><button class="primary" data-cl="fin" data-who="${who}" data-ok="1" ${ud.length ? "disabled" : ""}>${okTxt}</button><button class="warn" data-cl="fin" data-who="${who}" data-ok="0">Татгалзах</button></div>`;
+  let mon = "";
+  if (c.accepted) {
+    if (!c.bond) mon = `<p class="small muted">Компани нөхөн сэргээлтийн барьцаагаа түгжихийг хүлээж байна («Хаалт · Нөхөн сэргээлт» таб).</p>`;
+    else {
+      const conf = c.done ? `<span class="sig ok">✓ Нөхөн сэргээлт дууссан. Гэрээ бүрэн хаагдлаа.</span>`
+        : pc < RSTEP[2].at ? `<p class="small muted">Ургамал ${RSTEP[2].at}%-д хүрэхэд газар дээр нь очиж шалгаад эцсийн 40%-ийг батална.</p>`
+        : c.conf[who] ? `<span class="sig ok">✓ Та газар дээр нь баталсан</span> <span class="small muted">Нөгөө талын баталгаа хүлээгдэж байна.</span>`
+        : `<div class="row"><button class="primary" data-cl="conf" data-who="${who}">Газар дээр нь шалгасан, сэргэлтийг батлах</button></div>`;
+      mon = `<div class="sat"><div><div class="small"><b>Талбай · ${day(c.reads[c.reads.length - 1].t)}</b> · NDVI ${nd.toFixed(3)} · <b style="color:${pc >= 90 ? "var(--steppe)" : "var(--ochre)"}">${pc}%</b></div>${fieldSvg(nd)}</div><div><div class="small"><b>NDVI-ийн өөрчлөлт</b> (Sentinel-2 L2A)</div>${ndviChart()}</div></div>
+        <div class="rsteps">${RSTEP.map((st, i) => `<div class="lr ${c.paid[i] ? "done" : ""}"><span class="n">${st.at}% · БАРЬЦААНЫ ${st.share}%</span><span class="small muted">${st.n}</span>${c.paid[i] ? `<span class="sig ok">✓ Буцсан</span>` : ""}</div>`).join("")}</div>${conf}`;
+    }
+  }
+  return `<h2>Газар буцаан сэргээх хяналт</h2>
+    <div class="box ${c.accepted ? "ok" : ""}"><h3>1. Амлалтын эцсийн хүлээн авалт</h3>
+      <p class="small muted">Олборлолт дууслаа. Гэрээнд амласан бүх ажил хийгдсэн эсэхийг ${who === "insp" ? "газар дээр нь шалгаж" : "иргэд санал хураалтаар"} батлах эсвэл татгалзана. Батлахгүй бол газар сэргээх шат эхлэхгүй.</p>
+      <table><thead><tr><th>Амлалт</th><th class="num">Биелэлт</th></tr></thead><tbody>${S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? STAGES[si].share : 0), 0); return `<tr><td>${esc(p.name)}</td><td class="num" style="color:${r === 100 ? "var(--steppe)" : "var(--red)"};font-weight:700">${r === 100 ? "✓ " : "✗ "}${r}%</td></tr>`; }).join("")}</tbody></table>
+      ${fin}</div>
+    ${c.accepted ? `<div class="box ${c.done ? "ok" : ""}"><h3>2. Нөхөн сэргээлтийн хяналт · Sentinel-2</h3>
+      <p class="small muted">${who === "insp" ? "Хиймэл дагуул ургамлын сэргэлтийг хэмжинэ. Эцсийн 40%-ийн өмнө та газар дээр нь очиж ургамал, хөрсийг шалгана." : "Хиймэл дагуулын зураг 5 хоног тутам шинэчлэгдэнэ. Газар үнэхээр ногоорч байгааг та өөрсдөө харж, эцэст нь газар дээр нь баталгаажуулна."}</p>${mon}</div>` : ""}`;
+}
 const VIEWS = {
   close() {
     const H = head("close", "Хаалт ба нөхөн сэргээлт", "Олборлолт дууссаны дараа: амлалт бүрэн биелснийг иргэд, байцаагч батална. Дараа нь газраа нөхөн сэргээж, Sentinel-2 хиймэл дагуулаар хянана.");
     if (!S.ag.active) return H + needActive();
     const c = S.close, ud = undone(), nd = lastNdvi(), pc = nd != null ? pctOf(nd) : 0;
-    const finBtn = (who, label) => c.fin[who] === true ? `<span class="sig ok">✓ ${label} баталсан</span>` : c.fin[who] === false ? `<span class="sig bad">✗ ${label} татгалзсан</span>`
-      : `<div class="row"><button class="primary" data-cl="fin" data-who="${who}" data-ok="1" ${ud.length ? "disabled" : ""}>${label}: батлах</button><button class="warn" data-cl="fin" data-who="${who}" data-ok="0">${label}: татгалзах</button></div>`;
+    const finSig = (who, label) => c.fin[who] === true ? `<span class="sig ok">✓ ${label} баталсан</span>` : c.fin[who] === false ? `<span class="sig bad">✗ ${label} татгалзсан</span>` : `<span class="sig">○ ${label}: «${label === "Байцаагч" ? "Байцаагч" : "Иргэд"}» таб дээр шийднэ</span>`;
     return `${H}${toastHtml()}
       <div class="box ${c.ended ? "ok" : ""}"><h3>1. Олборлолт дуусгах</h3>
         ${c.ended ? `<span class="sig ok">✓ Олборлолт дууссан · ${day(c.ended)}</span>` : !S.mining ? `<p class="small" style="color:var(--ochre)">Олборлолт эхлээгүй байна. «Компани» таб дээр эхлүүлнэ.</p>` : `<p class="small muted">Компани ашигт малтмалаа олборлож дуусахад гэрээ дараагийн шат руу шилжинэ.</p><div class="row"><button class="primary" data-cl="endMine">Олборлолт дууссаныг мэдэгдэх<span class="sim">симуляц</span></button></div>`}</div>
       ${c.ended ? `<div class="box ${c.accepted ? "ok" : ""}"><h3>2. Амлалтын эцсийн хүлээн авалт</h3>
-        <p class="small muted">Гэрээнд амласан бүх ажил хийгдсэн байх ёстой. Иргэд ба байцаагч шалгаж батлах эсвэл татгалзана. Хоёулаа батлахгүй бол нөхөн сэргээлтийн шат эхлэхгүй.</p>
+        <p class="small muted">Гэрээнд амласан бүх ажил хийгдсэн байх ёстой. Иргэд ба байцаагч өөр өөрийн таб дээрээс шалгаж батлах эсвэл татгалзана. Хоёулаа батлахгүй бол нөхөн сэргээлтийн шат эхлэхгүй.</p>
         <table><thead><tr><th>Амлалт</th><th class="num">Биелэлт</th></tr></thead><tbody>${S.projects.map((p) => { const r = p.stages.reduce((s, st, si) => s + (st.status === "rel" ? STAGES[si].share : 0), 0); return `<tr><td>${esc(p.name)}</td><td class="num" style="color:${r === 100 ? "var(--steppe)" : "var(--red)"};font-weight:700">${r === 100 ? "✓ " : "✗ "}${r}%</td></tr>`; }).join("")}</tbody></table>
         ${ud.length ? `<div class="alert"><b>⚠ Биелээгүй амлалт: ${ud.length}</b><span>Батлах боломжгүй. Татгалзаж болно.</span></div><div class="row"><button data-cl="finishAll">Үлдсэн ажлуудыг дуусгах<span class="sim">симуляц</span></button></div>` : ""}
-        ${c.accepted ? `<span class="sig ok">✓ Бүх амлалт биелсэн. Байцаагч ба иргэд баталсан.</span>` : `<div class="lrules"><div class="lr"><span class="n">БАЙЦААГЧ · ${esc(CANDS[S.ag.insp].n)}</span>${finBtn("insp", "Байцаагч")}</div><div class="lr"><span class="n">ИРГЭД · санал хураалт</span>${finBtn("cit", "Иргэд")}</div></div>
+        ${c.accepted ? `<span class="sig ok">✓ Бүх амлалт биелсэн. Байцаагч ба иргэд баталсан.</span>` : `<div class="lrules"><div class="lr"><span class="n">БАЙЦААГЧ · ${esc(CANDS[S.ag.insp].n)}</span>${finSig("insp", "Байцаагч")}</div><div class="lr"><span class="n">ИРГЭД · санал хураалт</span>${finSig("cit", "Иргэд")}</div></div>
           ${c.fin.insp === false || c.fin.cit === false ? `<div class="row"><button data-cl="retry">Компани засаад дахин хүсэлт гаргах<span class="sim">симуляц</span></button></div>` : ""}`}</div>` : ""}
       ${c.accepted ? `<div class="box ${c.done ? "ok" : ""}"><h3>3. Нөхөн сэргээлт · Sentinel-2 хяналт</h3>
         <p class="small muted">Компани ${RECL.area} га талбайг нөхөн сэргээнэ. Барьцааг ухаалаг гэрээнд түгжиж, ESA-ийн Sentinel-2 хиймэл дагуулын 10 м нарийвчлалтай зургаас NDVI ургамлын индексийг тооцно. Босго давах бүрт барьцааны хэсэг компанид автоматаар буцна. Сэргээхгүй бол барьцаагаар орон нутаг өөрөө сэргээлт хийлгэнэ.</p>
@@ -602,7 +631,7 @@ const VIEWS = {
           <div><div class="small"><b>NDVI-ийн өөрчлөлт</b> (Sentinel-2 L2A)</div>${ndviChart()}</div></div>
         <div class="rsteps">${RSTEP.map((st, i) => `<div class="lr ${c.paid[i] ? "done" : ""}"><span class="n">${st.at}% · БАРЬЦААНЫ ${st.share}%</span><b>${mShort(RECL.bond * st.share / 100)}</b><span class="small muted">${st.n}</span>${c.paid[i] ? `<span class="sig ok">✓ Компанид буцсан</span>` : ""}</div>`).join("")}</div>
         ${c.done ? `<span class="sig ok">✓ Нөхөн сэргээлт дууссан. Гэрээ бүрэн хаагдлаа.</span>` : `<div class="row">${c.reads.length - 1 < RECL.seq.length ? `<button class="primary" data-cl="sat">🛰 Sentinel-2 шинэ зураг (+1 жил)<span class="sim">симуляц</span></button>` : ""}
-          ${pc >= 90 ? `${c.conf.insp ? `<span class="sig ok">✓ Байцаагч</span>` : `<button data-cl="conf" data-who="insp">Байцаагч: газар дээр батлах</button>`}${c.conf.cit ? `<span class="sig ok">✓ Иргэд</span>` : `<button data-cl="conf" data-who="cit">Иргэд: газар дээр батлах</button>`}` : ""}</div>`}
+          ${pc >= 90 ? `<span class="sig ${c.conf.insp ? "ok" : ""}">${c.conf.insp ? "✓" : "○"} Байцаагч газар дээр</span><span class="sig ${c.conf.cit ? "ok" : ""}">${c.conf.cit ? "✓" : "○"} Иргэд газар дээр</span>${!c.conf.insp || !c.conf.cit ? `<span class="small muted">Эцсийн 40%-ийг «Байцаагч», «Иргэд» таб дээр батална.</span>` : ""}` : ""}</div>`}
         <p class="note" style="margin:0">Үлдэгдэл барьцаа ${money(c.bond - c.bondOut)} · Компанид буцсан ${money(c.bondOut)}</p>`}</div>` : ""}`;
   },
   agree() {
@@ -647,7 +676,7 @@ const VIEWS = {
     if (!S.ag.active) return head("insp", "Хараат бус байцаагч", "Иргэдийн сонгосон байцаагч ажлыг газар дээр нь шалгана.") + needActive();
     const c = CANDS[S.ag.insp];
     const pend = []; S.projects.forEach((p, pi) => p.stages.forEach((st, si) => { if (st.status === "sub" && !st.insp) pend.push([pi, si]); }));
-    return `${head("insp", "Хараат бус байцаагч: " + c.n, c.d + ". Иргэдийн төлөөлөгч сонгосон. Ажлыг газар дээр нь шалгаж, гарын үсгээ зурна.")}${toastHtml()}
+    return `${head("insp", "Хараат бус байцаагч: " + c.n, c.d + ". Иргэдийн төлөөлөгч сонгосон. Ажлыг газар дээр нь шалгаж, гарын үсгээ зурна.")}${toastHtml()}${reclBox("insp")}
       <h2>Шалгах ажил</h2>
       ${pend.length ? pend.map(([pi, si]) => `<div class="proj"><h3>${S.projects[pi].name}</h3>${stageRow(pi, si, `<button class="primary" data-act="approve" data-who="insp" data-p="${pi}" data-s="${si}">Газар дээр шалгасан, батлах</button><button class="warn" data-act="reject" data-who="insp" data-p="${pi}" data-s="${si}">Татгалзах</button>`)}</div>`).join("") : `<p class="muted">Шалгах нотолгоо алга. Компани нотолгоо илгээхэд энд гарна.</p>`}`;
   },
@@ -655,7 +684,7 @@ const VIEWS = {
     if (!S.ag.active) return head("cit", "Сумын иргэд", "Гэрээг санал хураалтаар батлах, ажлыг хүлээж авах, ашгийн сангийн зарцуулалтыг шийдэх эрхтэй.") + needActive();
     const pend = []; S.projects.forEach((p, pi) => p.stages.forEach((st, si) => { if (st.status === "sub" && !st.cit) pend.push([pi, si]); }));
     const bal = S.fund.in - S.fund.out;
-    return `${head("cit", "Сумын иргэд", `${CO.reps} төлөөлөгч ажлыг хүлээж авна. Ашгийн сангийн зарцуулалтыг иргэн бүр санал өгч шийднэ.`)}${toastHtml()}
+    return `${head("cit", "Сумын иргэд", `${CO.reps} төлөөлөгч ажлыг хүлээж авна. Ашгийн сангийн зарцуулалтыг иргэн бүр санал өгч шийднэ.`)}${toastHtml()}${reclBox("cit")}
       <h2>Ажил хүлээж авах</h2>
       ${pend.length ? pend.map(([pi, si]) => `<div class="proj"><h3>${S.projects[pi].name}</h3>${stageRow(pi, si, `<button class="primary" data-act="approve" data-who="cit" data-p="${pi}" data-s="${si}">Төлөөлөгчид батлах (6/7)</button><button class="warn" data-act="reject" data-who="cit" data-p="${pi}" data-s="${si}">Татгалзах</button>`)}</div>`).join("") : `<p class="muted small">Батлах ажил алга.</p>`}
       <div class="box"><h3>Ашгийн сан: ${money(bal)}</h3>
@@ -724,7 +753,7 @@ function openPhone() {
   if (!qrDone && !window.QRCode) $("#qr").innerHTML = '<span style="color:#1f2a24;font-size:.75rem">QR харахад интернэт хэрэгтэй</span>';
 }
 function render() {
-  const badge = { company: S.ag.active && (!lk0() || !S.mining || S.projects.some((p) => nextLock(p) > 0)), insp: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.insp)), cit: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.cit)) || (S.fund.in - S.fund.out > 0), close: !!S.mining && !S.close.done };
+  const badge = { company: S.ag.active && (!lk0() || !S.mining || S.projects.some((p) => nextLock(p) > 0)), insp: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.insp)) || reclTodo("insp"), cit: S.projects.some((p) => p.stages.some((s) => s.status === "sub" && !s.cit)) || (S.fund.in - S.fund.out > 0) || reclTodo("cit"), close: !!S.mining && !S.close.done };
   $("#tabs").innerHTML = TABS.map(([k, n]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${ICON[k]}${n}${badge[k] ? '<i class="dot" title="Хийх зүйл байна"></i>' : ""}</button>`).join("");
   $("#view").innerHTML = VIEWS[S.tab]();
   renderDash(); renderChain(); renderPhone();
